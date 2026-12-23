@@ -17,7 +17,19 @@
       }
     },
     "plugins": [
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "backgroundColor": "#0f2234" }]
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#0f2234"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d6cfdaa8-6ef0-47cb-b32f-f61aeba46ffd"
+      }
+    }
   }
 }
