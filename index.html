@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Vertige</title>
+<meta name="claude:search" content="Jeu 3D de base jump en montagne, pour téléphone. On saute d'un plongeoir de pierre à 2 000 m, on vole en combinaison ailée dans un canyon au ras des parois, on passe sous une arche, puis on ouvre le parachute pour se poser sur une cible dans la vallée. Simulateur de wingsuit, proximity flying, personnage vu de dos.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#17304a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,800;1,800&display=swap">
+<style>
+:root{color-scheme:dark;--or:#ff5a1f;--nuit:#0f2234;--neige:#f7f9fb;--b:env(safe-area-inset-bottom,0px);--h:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#7fa3c9;color:var(--neige);font:500 19px/1.35 "Barlow Condensed","Arial Narrow",Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+canvas,#zone{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ecran{position:fixed;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;pointer-events:none}.ecran.on{opacity:1;visibility:visible;pointer-events:auto}
+h1{font-style:italic;font-weight:800;font-size:clamp(84px,27vw,190px);line-height:.8;margin:0;padding-bottom:.17em;letter-spacing:-.02em}
+#menu{display:flex;flex-direction:column;justify-content:space-between;padding:calc(34px + var(--h)) 22px calc(22px + var(--b));background:linear-gradient(#0f2234b8,#0f223400 34%,#0f223400 58%,#0f2234d9)}
+#menu p{margin:12px 0 0;font-size:22px;line-height:1.2;max-width:19em}
+.gros{display:block;width:100%;max-width:420px;min-height:66px;background:var(--or);color:#fff;font-weight:800;font-size:30px;font-style:italic;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}.gros:active{background:#e2440c}
+.petits{display:flex;gap:22px;margin-top:8px;max-width:420px;justify-content:space-between}.petits button{min-height:46px;padding:0;font-size:18px;text-decoration:underline;text-decoration-color:#ffffff66;text-underline-offset:5px}
+#mRecord{font-weight:600;margin:0 0 12px;font-size:20px}
+#charge{background:var(--nuit);display:flex;flex-direction:column;justify-content:flex-end;padding:22px 22px calc(40px + var(--b))}#charge p{margin:14px 0}#charge i{display:block;height:6px;background:#ffffff26}#jauge{display:block;height:100%;background:var(--or);transform:scaleX(0);transform-origin:0 0;transition:transform .3s}
+#consigne{pointer-events:none!important;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 24px calc(12vh + var(--b));text-shadow:0 2px 14px #0f2234cc}#consigne b{font-weight:800;font-style:italic;font-size:46px;line-height:1;animation:bat 1s infinite}#consigne span{font-size:21px}@keyframes bat{30%{transform:scale(1.05)}}
+#hud{pointer-events:none!important;text-shadow:0 1px 8px #0f2234b0}
+.chif{position:absolute;top:calc(14px + var(--h));font-weight:800;font-size:40px;line-height:.9;font-variant-numeric:tabular-nums}.chif small{display:block;font-weight:500;font-size:17px;line-height:1.2}
+#cVit{left:18px;font-size:60px;font-style:italic}#cAlt{right:18px;text-align:right}#cScore{left:50%;transform:translateX(-50%);text-align:center;font-size:32px}
+#prox{position:absolute;left:0;right:0;top:25%;text-align:center;font-weight:800;font-style:italic;font-size:34px;opacity:0;transition:opacity .2s}#prox.on{opacity:1}#prox[data-n="2"]{color:#ffd23c;font-size:42px}#prox[data-n="3"]{color:#ff7a45;font-size:54px}
+#message,#alerte{position:absolute;left:20px;right:20px;text-align:center;font-weight:600;font-size:24px;line-height:1.15}#message{top:34%;opacity:0;transition:opacity .3s}#message.on{opacity:1}#alerte{top:17%;font-weight:800;font-size:33px;color:#fff;text-shadow:0 0 16px #d8320a,0 0 5px #d8320a}
+#gains{position:absolute;left:0;right:0;top:43%;text-align:center;font-weight:800;font-size:27px;color:#ffe08a}#gains div{animation:monte 2.3s both}@keyframes monte{0%{opacity:0;transform:translateY(20px)}12%{opacity:1;transform:none}80%{opacity:1}to{opacity:0;transform:translateY(-26px)}}
+#mParcours{list-style:none;margin:0 0 12px;padding:0;font-size:19px}#mParcours li{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #ffffff55;font-weight:600}#mParcours span{font-variant-numeric:tabular-nums;font-weight:400}
+#fParcours{font-weight:600;font-size:21px;margin:0 0 10px}
+.entree{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s}.entree>div{transform:translate(-50%,-100%);white-space:nowrap;font-weight:800;font-size:19px;padding:5px 14px 6px;background:#fff;color:#0f2234;border-radius:8px;text-shadow:none}.entree>div::after{content:"";position:absolute;left:50%;top:100%;margin-left:-8px;border:8px solid transparent;border-top:10px solid #fff;border-bottom:0}.entree[data-cote=d]>div::after,.entree[data-cote=g]>div::after{top:50%;margin:-9px 0 0;border:9px solid transparent}.entree[data-cote=d]>div::after{left:100%;border-left:11px solid #fff;border-right:0}.entree[data-cote=g]>div::after{left:-11px;border-right:11px solid #fff;border-left:0}
+#repere{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s}#repere>div{transform:translate(-50%,-100%);text-align:center;font-weight:600;font-size:18px}#repere>div::after{content:"";display:block;margin:2px auto 0;border:8px solid transparent;border-top:11px solid var(--or);border-bottom:0;width:0}
+#ouvrir{position:absolute;right:16px;bottom:calc(26px + var(--b));width:112px;height:112px;border-radius:50%;background:#0f2234b0;border:3px solid #fff;font-weight:800;font-size:19px;line-height:1.05;opacity:0;transform:scale(.7);transition:.25s;pointer-events:none}#ouvrir svg{display:block;margin:0 auto 3px;width:50px}#ouvrir.on{opacity:1;transform:none;pointer-events:auto}#ouvrir.urgent{background:var(--or);animation:bat .5s infinite}
+#encoreVol{position:absolute;left:16px;bottom:calc(26px + var(--b));min-height:56px;padding:0 24px;background:#0f2234b0;border:3px solid #fff;border-radius:28px;font-weight:800;font-size:21px;opacity:0;visibility:hidden;transition:.25s;pointer-events:none}#encoreVol.on{opacity:1;visibility:visible;pointer-events:auto}#encoreVol:active{background:var(--or)}
+#manette{position:fixed;left:-56px;top:-56px;width:112px;height:112px;border:2px solid #ffffff80;border-radius:50%;opacity:0;pointer-events:none;transition:opacity .15s}#manette.on{opacity:1}#pouce{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:#ffffffb0}
+#fin{display:flex;flex-direction:column;justify-content:flex-end;padding:22px 22px calc(26px + var(--b));background:linear-gradient(#0f223400 20%,#0f2234f0 62%)}#fin h2{font-weight:800;font-style:italic;font-size:46px;line-height:.95;margin:0}#fSous{margin:8px 0 16px;font-size:21px}#fScore{font-weight:800;font-size:84px;line-height:.85;font-variant-numeric:tabular-nums}#fRecord{font-weight:600;color:#ffe08a;margin:6px 0 16px}
+dl{display:flex;gap:26px;margin:0 0 20px}dt{font-size:17px;opacity:.85}dd{margin:0;font-weight:800;font-size:27px;line-height:1.1}
+@media(orientation:landscape){h1{font-size:clamp(70px,30vh,190px)}#menu{padding-left:48px;padding-right:48px}.gros{max-width:340px}#fin{padding-left:48px;background:linear-gradient(90deg,#0f2234ee,#0f223400 75%)}#fScore{font-size:62px}#cVit{left:40px}#cAlt{right:40px}#ouvrir{right:40px}#encoreVol{left:40px}#consigne{padding-bottom:7vh}#prox{top:20%}}
+@media(prefers-reduced-motion:reduce){#consigne b,#ouvrir.urgent{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/"}}</script></head><body>
+<canvas id="vue"></canvas><div id="zone"></div>
+<div id="hud" class="ecran"><div class="chif" id="cVit"><span id="vit">0</span><small>km/h</small></div><div class="chif" id="cScore"><span id="score">0</span><small>points</small></div><div class="chif" id="cAlt"><span id="alt">0</span><small>mètres</small></div>
+<div id="alerte"></div><div id="prox" data-n="1"><span id="pDist"></span> m</div><div id="message"></div><div id="gains"></div><div id="repere"><div><span id="rDist"></span></div></div><div id="entreeB" class="entree"><div>Vallée blanche</div></div><div id="entreeF" class="entree"><div>La Faille</div></div>
+<button id="ouvrir"><svg viewBox="0 0 50 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M3 17C5-1 45-1 47 17q-6-4-11 0-5-4-11 0-5-4-11 0-5-4-11 0ZM3 17l22 15 22-15M14 17l11 15 11-15"/></svg>Ouvrir</button><button id="encoreVol">Ressauter</button></div>
+<div id="manette"><div id="pouce"></div></div>
+<div id="consigne" class="ecran"><b>Touche pour sauter</b><span>2 000 m de vide sous tes pieds</span></div>
+<div id="menu" class="ecran"><div><h1>Vertige</h1><p>Saute, frôle les parois et choisis ta route en vol, puis pose-toi sur la cible.</p></div><div><ul id="mParcours"></ul><p id="mRecord"></p><button class="gros" id="jouer">Au bord du vide</button><div class="petits"><button id="inv"></button><button id="son">Son activé</button></div></div></div>
+<div id="fin" class="ecran"><h2 id="fTitre"></h2><div id="fSous"></div><div id="fParcours"></div><div id="fScore">0</div><div id="fRecord"></div><dl><div><dt>Vitesse max</dt><dd id="fV"></dd></div><div><dt>Durée</dt><dd id="fT"></dd></div><div><dt>Au plus près</dt><dd id="fP"></dd></div></dl><button class="gros" id="encore">Ressauter</button></div>
+<div id="charge" class="ecran on"><h1>Vertige</h1><p>On monte au sommet…</p><i><span id="jauge"></span></i></div>
+<script type="module" src="js/jeu.js"></script></body></html>

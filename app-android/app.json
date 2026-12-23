@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Vertige",
+    "slug": "vertige",
+    "owner": "potronjm",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0f2234",
+    "android": {
+      "package": "com.potronjm.vertige",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#17304a"
+      }
+    },
+    "plugins": [
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "backgroundColor": "#0f2234" }]
+    ]
+  }
+}

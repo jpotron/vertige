@@ -1,0 +1,2 @@
+{"name":"Vertige — base jump en montagne","short_name":"Vertige","description":"Saute d'une falaise, vole en combinaison ailée dans un canyon et pose-toi en parachute sur la cible.","lang":"fr","start_url":"./","scope":"./","display":"fullscreen","orientation":"any","background_color":"#0f2234","theme_color":"#17304a",
+"icons":[{"src":"icones/icone-192.png","sizes":"192x192","type":"image/png"},{"src":"icones/icone-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icones/icone-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
