@@ -1,10 +1,10 @@
 // Sculpte la montagne du jeu (hors ligne) : node outils/generer-terrain.js
-// → assets/terrain.json + terrain.bin (maillage, sapins) et outils/cartes/*.raw (normales, ombres, neige… converties par atelier.html)
+// → assets/terrain2.json + terrain.bin (maillage, sapins) et outils/cartes/*.raw (normales, ombres, neige… converties par atelier.html)
 const fs=require('fs'),path=require('path');
 const {Worker,isMainThread,workerData,parentPort}=require('worker_threads');const NW=Math.max(2,require('os').cpus().length-1);
 const A=path.join(__dirname,'..','assets'),C=path.join(__dirname,'cartes');fs.mkdirSync(C,{recursive:true});
 const X0=-4000,X1=4000,Z0=-1800,Z1=8200,YMAX=3600;
-const SUN=(()=>{const v=[-.42,.80,-.42],l=Math.hypot(...v);return v.map(a=>a/l);})();
+const SUN=(()=>{const v=[-.64,.68,.36],l=Math.hypot(...v);return v.map(a=>a/l);})();
 // ---------- bruit de gradient ----------
 let seed=20261;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
 const P=new Uint8Array(512);{const p=[...Array(256).keys()];for(let i=255;i>0;i--){const j=Math.floor(rnd()*(i+1));[p[i],p[j]]=[p[j],p[i]];}for(let i=0;i<512;i++)P[i]=p[i&255];}
@@ -45,25 +45,27 @@ const LACB={x:-1715,z:2920,rx:230,rz:270,y:146},PREB={x:-1690,z:2440};
 const bord=(x,z)=>{let u=Math.abs(x-cx(z))-W(z);if(dansB(z))u=Math.min(u,Math.abs(x-bx(z))*pente(bx,z)-WB(z));if(dansF(z))u=Math.min(u,Math.abs(x-fx(z))*pente(fx,z)-WF(z));return u;};
 const blanc=(x,z)=>sm(-200,-620,x)*sm(-3700,-3000,x)*sm(820,1150,z)*(1-sm(3500,4300,z));
 function bras(x,z,ax,k,w,f,c,sd){const d=Math.abs(x-ax)*k,wn=fbm(x/150+sd,z/150,4)*Math.min(60,w*.8)+noise(x/31+sd,z/31)*6;let u=d-w+wn*sm(.55*w,w,d)*Math.min(1,w/60);if(u>1500)return 1e4;const side=x<ax?0:1;
-  const c1=c*(1+.3*noise(z/380+side*40+sd,sd)),n1=28+14*noise(z/90,side*7+sd);let h=f+Math.pow(cl(d/w,0,1.2),2)*Math.min(24,w*.3)*(w>200?.4:1)+c1*sm(0,n1+c1*.06,u)+Math.max(0,u-20)*.42+150*sm(130,175,u-40*noise(z/210,side*5+sd))+Math.max(0,u-190)*1.15;
-  const sl=sm(0,14,u)*(1-sm(330,520,u));if(sl>0){const q=(h+14*noise(x/140,z/140))/34,i=Math.floor(q);h=mix(h,h+(i+sm(.1,.62,q-i)-q)*34,.55*sl);}return h;}
+  const c1=c*(1+.3*noise(z/380+side*40+sd,sd)),n1=28+14*noise(z/90,side*7+sd);const prof=u=>c1*sm(0,n1+c1*.06,u)+Math.max(0,u-20)*.42+150*sm(130,175,u-40*noise(z/210,side*5+sd))+Math.max(0,u-190)*1.15;let wa=prof(u);{const e=sm(3,22,u)*(1-sm(300,480,u));if(e>0)wa=prof(u+e*bosse(x,z,f+wa,w));}let h=f+Math.pow(cl(d/w,0,1.2),2)*Math.min(24,w*.3)*(w>200?.4:1)+wa;
+  const sl=sm(0,14,u)*(1-sm(330,520,u));if(sl>0){const q=(h+14*noise(x/140,z/140))/34,i=Math.floor(q);h=mix(h,h+(i+sm(.1,.62,q-i)-q)*34,.55*sl);h=bancs(x,z,h,.6*sl);}return h;}
 const LAC={x:120,z:5350,rx:560,rz:1050,y:22};
 const PRE={x:-20,z:3400}; // cible d'atterrissage
 function mtn(x,z){const wx=fbm(x/1500+3,z/1500,3)*700,wz=fbm(x/1500-8,z/1500+5,3)*700;
   const r=ridged((x+wx)/2500+1.7,(z+wz)/2500+.3,7);const m=.5+.5*noise(x/3600+9,z/3600+2);
   return 750+(850+1500*m)*Math.pow(r*1.12,1.35)+260*sm(-200,-1500,z);}
+const bosse=(x,z,h,w)=>Math.min(1,w/75)*(9*noise((x+z)/64+h/71,(x-z)/64-h/88+5)+5*noise(h/47+3*noise(x/310,z/310),(x-z)/170+2));
+const bancs=(x,z,h,k)=>{const q=(h+9*noise(x/210+4,z/210))/12.5,i=Math.floor(q),t=q-i;return h+(i+sm(.16,.6,t)-q)*12.5*k*(.55+.45*noise(x/90,z/90+h/60));};
 function base(x,z0){
   const ax=Math.abs(x);const z=z0+(z0<700?(noise(x/150+3,1.5)*34+noise(x/47,8.5)*10)*sm(14,90,ax)*sm(-160,-20,z0)*(1-sm(300,700,z0)):0);
   const f=mix(F(z),Fs(z),sm(70,430,ax-W(z))),w=W(z);const wn=fbm(x/170+4,z/170,4)*62+noise(x/31,z/31)*7;const side=x<cx(z)?0:1;
   const d=Math.abs(x-cx(z)),near=sm(.55*w,w,d);let u=d-w+wn*near*Math.min(1,w/60);
   const c1=C1(z)*(1+.35*noise(z/420+side*50,side*9+2)),c2=(170+110*noise(z/500+side*30+7,3.3))*sm(-120,60,z);
   const n1=30+16*noise(z/90,side*7+x/300);
-  let wall=c1*sm(0,n1+c1*.06,u)+Math.max(0,u-20)*.42+c2*sm(130,178+c2*.05,u-40*noise(z/210,side*5+1));
+  const prof=u=>c1*sm(0,n1+c1*.06,u)+Math.max(0,u-20)*.42+c2*sm(130,178+c2*.05,u-40*noise(z/210,side*5+1));let wall=prof(u);{const e=sm(3,22,u)*(1-sm(300,480,u))*sm(120,260,z);if(e>0)wall=prof(u+e*bosse(x,z,f+wall,w));}
   let fl=f+Math.pow(cl(d/w,0,1.2),2)*Math.min(26,w*.3)*(1-sm(3000,3300,z));
   let h=fl+wall;
   // falaise : corniches horizontales
   const sl=sm(0,14,u)*(1-sm(330,520,u));
-  if(sl>0){const s=34,q=(h+14*noise(x/140,z/140))/s,i=Math.floor(q),t=q-i;const th=h+(i+sm(.1,.62,t)-q)*s;h=mix(h,th,.55*sl);}
+  if(sl>0){const s=34,q=(h+14*noise(x/140,z/140))/s,i=Math.floor(q),t=q-i;const th=h+(i+sm(.1,.62,t)-q)*s;h=mix(h,th,.55*sl);h=bancs(x,z,h,.6*sl);}
   // grande face sous le départ : piliers et vires
   const fz=sm(4,30,z)*(1-sm(110,170,z));if(fz>0){const q=h/41+.6*noise(x/70,3),i=Math.floor(q),t=q-i;h=mix(h,(i+sm(.12,.6,t)-.6*noise(x/70,3))*41,.5*fz);h+=fz*(ridged(x/85,z/160+3,4)-.5)*52;}
   // hautes montagnes
@@ -108,8 +110,9 @@ lignes(j=>{for(let i=0;i<T;i++){const o=j*T+i,x=X0+(i+.5)*CX,z=Z0+(j+.5)*CZ,h=hm
   const veg=(1-sm(1480,1800,h+n1*260))*sm(.52,.74,Y+.1*n2);
   const iB=dansB(z)&&x<cx(z)-40,rv=iB?Math.min(Math.abs(x-riv(z)),Math.abs(x-rivB(z))*pente(bx,z)):Math.abs(x-riv(z)),pd=Math.min(Math.hypot(x-PRE.x,z-PRE.z),Math.hypot(x-PREB.x,z-PREB.z)*1.25),la=Math.min(Math.hypot((x-LAC.x)/LAC.rx,(z-LAC.z)/LAC.rz),Math.hypot((x-LACB.x)/LACB.rx,(z-LACB.z)/LACB.rz));
   let dc=Math.abs(x-cx(z));if(iB)dc=Math.min(dc,Math.abs(x-bx(z))*pente(bx,z));if(dansF(z))dc=Math.min(dc,Math.abs(x-fx(z))*pente(fx,z)*.9);let forest=veg*(1-sm(1380,1620,h+n1*260))*sm(-.16,.1,fbm(x/330+20,z/330,3)+(z>3000&&dc<W(z)*.8||iB&&z>2150&&dc<WB(z)*.8?-.3:.12))*sm(.66,.78,Y);
+  const rw=mix(5,11,sm(2700,3400,z)),berge=z>280&&z<4700?sm(rw*1.05,rw*2.3+5*n2,rv+n2*7):1,vegB=Math.min(berge,sm(1.0,1.05,la+n2*.03));
   forest*=sm(14,34,rv)*sm(210,330,pd)*(la<1.12?0:1)*(z<3000?sm(16,40,dc):1)*(1-sm(6800,7400,z)*.0);
-  mk[o*3]=Math.round(cl(snow)*255);mk[o*3+1]=Math.round(cl(veg)*255);mk[o*3+2]=Math.round(cl(forest)*255);}});
+  mk[o*3]=Math.round(cl(snow)*255);mk[o*3+1]=Math.round(cl(veg*vegB)*255);mk[o*3+2]=Math.round(cl(forest)*255);}});
 }
 (async()=>{
 if(isMainThread){
@@ -169,8 +172,8 @@ const cascades=[casc(760,1,40,150),casc(2480,-1,40,170),casc(3700,-1,560,1000),c
 // cascade gelée au fond de la Vallée blanche
 {const o=[];for(let d=700;d>=300;d-=4){const x=bx(2650)-d;o.push([+x.toFixed(1),+HM(x,2650).toFixed(1),2650]);}cascades.push(o);}
 const trace=f=>[...Array(90).keys()].map(i=>+f(i*40).toFixed(1));
-fs.writeFileSync(path.join(A,'terrain.bin'),Buffer.concat([Buffer.from(mesh.buffer),Buffer.from(tb.buffer)]));
-fs.writeFileSync(path.join(A,'terrain.json'),JSON.stringify({X0,X1,Z0,Z1,YMAX,R,K,zr:zr.map(z=>+z.toFixed(2)),arbres:tr.length,soleil:SUN,lacs:[LAC,LACB],cibles:[PRE,PREB],torrents:[torrent,torrentB],axeB:trace(bx),axeF:trace(fx),cascades,axe:[...Array(90).keys()].map(i=>+cx(i*40).toFixed(1))}));
+fs.writeFileSync(path.join(A,'terrain2.bin'),Buffer.concat([Buffer.from(mesh.buffer),Buffer.from(tb.buffer)]));
+fs.writeFileSync(path.join(A,'terrain2.json'),JSON.stringify({X0,X1,Z0,Z1,YMAX,R,K,zr:zr.map(z=>+z.toFixed(2)),arbres:tr.length,soleil:SUN,lacs:[LAC,LACB],cibles:[PRE,PREB],torrents:[torrent,torrentB],axeB:trace(bx),axeF:trace(fx),cascades,axe:[...Array(90).keys()].map(i=>+cx(i*40).toFixed(1))}));
 // contrôle : la ligne de vol idéale (finesse 2) passe-t-elle au-dessus du relief ?
 for(let z=0;z<3600;z+=200)console.log(z,'sol',HM(cx(z),z).toFixed(0),'g',HM(cx(z)-W(z)-60,z).toFixed(0),'d',HM(cx(z)+W(z)+60,z).toFixed(0),'±700',HM(cx(z)-700,z).toFixed(0),HM(cx(z)+700,z).toFixed(0));
 for(let z=700;z<3500;z+=200)console.log('B',z,Math.round(bx(z)),'sol',HM(bx(z),z).toFixed(0),'g',HM(bx(z)-WB(z)*1.3-70,z).toFixed(0),'d',HM(bx(z)+WB(z)*1.3+70,z).toFixed(0),z>1590&&z<2730?'F '+Math.round(fx(z))+' sol '+HM(fx(z),z).toFixed(0)+' g '+HM(fx(z)-80,z).toFixed(0)+' d '+HM(fx(z)+80,z).toFixed(0):'');

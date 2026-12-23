@@ -1,7 +1,7 @@
 // Vertige — boucle de jeu, caméra, commandes, effets de vitesse, interface.
 import * as THREE from 'three';
 import {creerMonde,trier,U,DEPART,terrain,hauteur,obstacles,manches,axe,axeB,axeF,cl,mix,sm} from './monde.js';
-import {creerPerso} from './perso.js';import {vol} from './vol.js';import {sons} from './sons.js';
+import {creerPerso} from './perso.js';import {vol} from './vol.js';import {sons} from './sons.js';import {creerImage} from './image.js';
 const $=i=>document.getElementById(i),V3=THREE.Vector3,Y=new V3(0,1,0);
 const TEST=new URLSearchParams(location.search).has('test');
 const MOBILE=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -14,11 +14,9 @@ const soleil=new THREE.DirectionalLight(0xfff0da,3.1);soleil.castShadow=true;sol
 // qualité automatique : la définition baisse si le téléphone peine, l'image reste fluide
 const NIV=[[1.75,4],[1.45,2],[1.45,1],[1.2,1],[1,1],[.82,1]];// [définition, finesse des textures en biais]
 let anis=0;let niv=MOBILE?1:0,flouOK=true;
-function taille(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio||1,NIV[niv][0]));if(U.uRoche.value&&anis!==NIV[niv][1]){anis=NIV[niv][1];for(const k of['uMasq','uRoche','uRocheN','uHerbe','uNeigeN']){const t=U[k].value;t.anisotropy=anis;t.needsUpdate=true;}}renderer.setSize(w,h,false);cam.aspect=w/h;const s=renderer.getDrawingBufferSize(new THREE.Vector2());if(flou.t)flou.t.dispose();flou.t=new THREE.FramebufferTexture(s.x,s.y);flou.t.minFilter=flou.t.magFilter=THREE.LinearFilter;flou.m.uniforms.t.value=flou.t;}
-// flou radial de vitesse + bords assombris (recopie de l'image puis superposition)
-const flou={t:null,m:new THREE.ShaderMaterial({uniforms:{t:{value:null},f:{value:0},c:{value:new THREE.Vector2(.5,.5)},r:{value:0}},transparent:true,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`varying vec2 u;uniform sampler2D t;uniform float f,r;uniform vec2 c;void main(){vec2 d=u-c;float l=length(d);float k=smoothstep(.12,.62,l)*f;float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);vec3 a=vec3(0.);for(int i=0;i<10;i++){a+=texture2D(t,u-d*k*.27*((float(i)+g)/10.)).rgb;}a/=10.;a*=1.-smoothstep(.45,1.,l)*(.18+f*.36);a=mix(a,vec3(.75,.05,.02),r*smoothstep(.2,.8,l));gl_FragColor=vec4(a,1.);}`})};
-const sf=new THREE.Scene(),cf=new THREE.OrthographicCamera(-1,1,1,-1,0,1);{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),flou.m);q.frustumCulled=false;sf.add(q);}
+function taille(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio||1,NIV[niv][0]));if(U.uRoche.value&&anis!==NIV[niv][1]){anis=NIV[niv][1];for(const k of['uMasq','uFalaise','uRoche','uRocheN','uHerbe','uNeigeN']){const t=U[k].value;t.anisotropy=anis;t.needsUpdate=true;}}renderer.setSize(w,h,false);cam.aspect=w/h;image.taille();}
+// halo, rayons, flou de vitesse, couleurs : js/image.js
+const image=creerImage(renderer);
 // filets d'air
 const filets=(()=>{const N=MOBILE?170:220,g=new THREE.InstancedBufferGeometry(),q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);const a=new Float32Array(N*3);for(let i=0;i<a.length;i++)a[i]=Math.random();g.setAttribute('g',new THREE.InstancedBufferAttribute(a,3));g.instanceCount=N;
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{d:{value:new V3(0,0,1)},l:{value:0},o:{value:0}},vertexShader:'attribute vec3 g;uniform vec3 d;uniform float l,o;varying float a;varying vec2 u;void main(){const float L=34.;vec3 p=mod(g*L-cameraPosition,L)-L*.5;float r=length(p);vec3 k=normalize(p);vec3 s=normalize(cross(d,k)+vec3(1e-4));vec3 w=cameraPosition+p+d*position.y*l+s*position.x*(.012+.0032*r);a=o*smoothstep(1.5,5.,r)*(1.-smoothstep(11.,17.,r));u=position.xy*2.;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
@@ -125,7 +123,7 @@ function interfaceJeu(V){if(phase!=='jeu')return;const now=performance.now();con
   if(now-tHud<90)return;tHud=now;$('vit').textContent=Math.round(V*3.6);$('alt').textContent=fm(Math.max(0,vol.p.y-hauteur(cible.x,cible.z)));$('score').textContent=fm(st.score);
   const pr=e==='vol'&&vol.t>4.5&&vol.dist<25;$('prox').classList.toggle('on',pr);if(pr){$('pDist').textContent=vol.dist<10?vol.dist.toFixed(1).replace('.',','):Math.round(vol.dist);$('prox').dataset.n=vol.dist<6?3:vol.dist<12?2:1;}
   const zv=st.route==='B'?1900:2750,bas=e==='vol'&&vol.p.z>zv&&vol.haut<240,ur=bas||(e==='vol'&&vol.p.z>zv-150&&vol.p.y<330);$('ouvrir').classList.toggle('on',e==='vol'&&vol.t>2.5);$('ouvrir').classList.toggle('urgent',ur);$('encoreVol').classList.toggle('on',e==='voile'&&vol.tv>1.2);$('alerte').textContent=ur?'Ouvre le parachute !':e==='voile'&&vol.haut<16&&vol.haut>1&&vol.tang<.4?'Tire vers toi pour freiner':'';}
-function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(flouOK&&(f>.03||st.rouge>.02)){const u=flou.m.uniforms;u.f.value=f;u.r.value=st.rouge;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(cl(a.x*.5+.5,.2,.8),cl(a.y*.5+.5,.2,.8));renderer.copyFramebufferToTexture(flou.t);renderer.autoClear=false;renderer.render(sf,cf);renderer.autoClear=true;}}
+function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(!flouOK)return;const u=image.fin;u.f.value=f;u.r.value=st.rouge;u.T.value=T%10;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(f>0?cl(a.x*.5+.5,.2,.8):.5,f>0?cl(a.y*.5+.5,.2,.8):.5);image.rendu(scene,cam,U.uSoleil.value,niv<4);}
 function boucle(t){requestAnimationFrame(boucle);const brut=(t-tp)/1000;tp=t;if(brut>.5||brut<=0)return;const dt=Math.min(brut,.05);pas(dt);rendu();
   // mesure de fluidité, toutes les 30 images
   if(document.hidden||TEST)return;fps.s+=brut;if(++fps.n>=30){const m=fps.s/fps.n;fps.s=fps.n=0;if(m>.0215){if(++fps.mauv>=2||m>.034){fps.mauv=0;if(niv<NIV.length-1){niv=Math.min(NIV.length-1,niv+(m>.034?2:1));taille();}else flouOK=false;}}else fps.mauv=0;}}
