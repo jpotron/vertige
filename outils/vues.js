@@ -13,7 +13,9 @@ window.VUES={
   voile:()=>{place(3000,0,150);V.ouvrir();av2(3.5);}};
 const av2=s=>{V.cmd.x=V.cmd.y=0;for(let i=0;i<s*60;i++)V.pas(1/60);};
 // pose le sauteur à z, décalé de dx, h mètres au-dessus du sol, à vitesse de croisière
-window.placeAxe=(ax,z,dx,h,vit=52)=>{V.recommencer();V.sauter();const v=V.vol;for(let i=0;i<150;i++)V.pas(1/60);const x=ax(z)+dx,xs=ax(z+60)+dx;v.p.set(x,V.hauteur(x,z)+h,z);const l=Math.hypot(xs-x,60);v.v.set((xs-x)/l*vit,-vit*.32,60/l*vit);v.cap=Math.atan2(xs-x,60);v.t=8;V.camI.init=true;V.camI.dir.copy(v.v).normalize();V.camI.pos.copy(v.p).addScaledVector(V.camI.dir,-3);V.camI.reg.copy(v.p).addScaledVector(V.camI.dir,7);for(let i=0;i<14;i++)V.pas(1/60);};
+window.placeAxe=(ax,z,dx,h,vit=52)=>{if(typeof ax==='string'){const k=ax;ax=q=>V.axeN(k,q);}V.recommencer();V.sauter();const v=V.vol;for(let i=0;i<150;i++)V.pas(1/60);const x=ax(z)+dx,xs=ax(z+60)+dx;v.p.set(x,V.hauteur(x,z)+h,z);const l=Math.hypot(xs-x,60);v.v.set((xs-x)/l*vit,-vit*.32,60/l*vit);v.cap=Math.atan2(xs-x,60);v.t=8;V.camI.init=true;V.camI.dir.copy(v.v).normalize();V.camI.pos.copy(v.p).addScaledVector(V.camI.dir,-3);V.camI.reg.copy(v.p).addScaledVector(V.camI.dir,7);for(let i=0;i<14;i++)V.pas(1/60);};
+// deuxième montagne : await V.choisirCarte(2) d'abord
+Object.assign(VUES,{d_saut:()=>{V.recommencer();V.sauter();av2(3);},d_haut:()=>place(600,0,90),d_fissure0:()=>placeAxe('axeF',1000,0,70),d_fissure:()=>placeAxe('axeF',1340,0,50),d_marche:()=>place(1900,0,70),d_grotte0:()=>placeAxe('axeG',2480,0,38),d_grotte:()=>placeAxe('axeG',2800,0,25),d_chas:()=>place(3345,0,42),d_crocs:()=>place(3690,0,70),d_pont:()=>place(5735,0,65),d_gueule0:()=>placeAxe('axeD',4900,0,32),d_gueule:()=>placeAxe('axeD',5270,0,20),d_vallee:()=>place(6050,0,130)});
 window.place=(z,dx,h)=>placeAxe(V.axe,z,dx,h);
 window.voir=n=>{VUES[n]();V.rendu();V.rendu();const e=['menu','fin','consigne'];return n;};
 // planche : chaque vue réduite dans une grille

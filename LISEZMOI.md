@@ -2,18 +2,22 @@
 
 **Jouer : https://jpotron.github.io/vertige/** · **Application Android : https://github.com/jpotron/vertige/releases/latest**
 
-Jeu 3D pour téléphone (et PC) : sauter à 2 000 m, voler en combinaison ailée dans le canyon, ouvrir le parachute, se poser sur la cible.
+Jeu 3D pour téléphone (et PC) : sauter à 2 000 ou 4 000 m, voler en combinaison ailée dans les canyons, ouvrir le parachute, se poser sur la cible.
 
 **Commandes** — glisser le doigt : gauche/droite pour tourner, pousser pour plonger, tirer pour planer (ou freiner sous voile). Bouton « Ouvrir » pour le parachute. Sur PC : flèches (ou ZQSD), Espace pour sauter et ouvrir, R pour recommencer, Échap pour le menu.
 
-**Trois parcours, choisis en vol** — le grand canyon ; la Vallée blanche, à droite dès la première bifurcation ; la Faille, un passage étroit à gauche qui rejoint le canyon plus bas (+800 points).
+**Deux montagnes, au choix dans le menu**
+
+*Les Trois Canyons* (départ à 2 000 m), trois parcours choisis en vol — le grand canyon ; la Vallée blanche, à droite dès la première bifurcation ; la Faille, un passage étroit à gauche qui rejoint le canyon plus bas (+800 points).
+
+*Les Dents du Diable* (départ à 4 000 m, 6 km de vol), six passages périlleux : la Fissure, la Grotte aux cristaux, le Chas de l’aiguille, les Crocs, la Gueule du Diable, sous la passerelle. Chacun rapporte des points et relance le sauteur ; +5 000 pour les six dans le même saut. La gorge permet de tous les éviter.
 
 **Points** — frôler la roche (moins de 25 m, 12 m, 6 m), passer sous l'arche, ouvrir bas, se poser près du centre et en douceur.
 
-- `js/monde.js` décor · `js/image.js` halo, rayons de soleil, couleurs · `js/perso.js` sauteur et tissus · `js/vol.js` physique · `js/jeu.js` caméra, commandes, interface · `js/sons.js` · `js/cri.js` le « Yahooo ! »
-- Refaire la montagne : `node outils/generer-terrain.js` (environ 2 min), puis ouvrir `http://localhost:8775/outils/atelier.html?quoi=cartes` ; changer ensuite `VERSION` dans `sw.js`, et le numéro à la fin du nom des fichiers modifiés (`relief2.jpg`…) pour que les téléphones ne gardent pas l’ancien.
+- `js/cartes.js` réglages des deux montagnes · `js/effets.js` neige soulevée et oiseaux · `js/monde.js` décor · `js/image.js` halo, rayons de soleil, couleurs · `js/perso.js` sauteur et tissus · `js/vol.js` physique · `js/jeu.js` caméra, commandes, interface · `js/sons.js` · `js/cri.js` le « Yahooo ! »
+- Refaire une montagne : `node outils/generer-terrain.js 1` ou `2` (environ 1 min), puis ouvrir `http://localhost:8775/outils/atelier.html?quoi=cartes&carte=1` ou `2` ; attention, refaire la première replace les sapins au hasard ; changer ensuite `VERSION` dans `sw.js`, et le numéro à la fin du nom des fichiers modifiés (`relief2.jpg`…) pour que les téléphones ne gardent pas l’ancien.
 - Refaire la matière de falaise : `node outils/generer-falaise.js` puis `atelier.html?quoi=falaise` ; les épicéas : `atelier.html?quoi=sapin`.
-- Essais : ouvrir avec `?test&fige`, puis dans la console `await import('/outils/charge.js')` ; `cote(['bord','canyon'])` enregistre des vues dans `outils/captures/`.
+- Essais : ouvrir avec `?test&fige`, puis dans la console `await import('/outils/charge.js')` ; `cote(['bord','canyon'])` enregistre des vues dans `outils/captures/` ; `vite(()=>legende())` enchaîne les six passages, `vite(()=>maladroit(4))` fait sauter un joueur maladroit.
 - Application Android : voir `app-android/LISEZMOI.md`.
 
 Ressources : textures et ciel Poly Haven (CC0), corps et animations Quaternius (CC0), three.js (MIT).

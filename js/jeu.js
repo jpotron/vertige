@@ -1,6 +1,6 @@
 // Vertige — boucle de jeu, caméra, commandes, effets de vitesse, interface.
 import * as THREE from 'three';
-import {creerMonde,trier,U,DEPART,terrain,hauteur,obstacles,manches,axe,axeB,axeF,cl,mix,sm} from './monde.js';
+import {creerMonde,trier,U,DEPART,terrain,hauteur,obstacles,manches,voutes,dansVoute,distRochers,axe,axeB,axeF,axeN,cl,mix,sm} from './monde.js';import {CARTES} from './cartes.js';import {creerPanache,creerOiseaux} from './effets.js';
 import {creerPerso} from './perso.js';import {vol} from './vol.js';import {sons} from './sons.js';import {creerImage} from './image.js';
 const $=i=>document.getElementById(i),V3=THREE.Vector3,Y=new V3(0,1,0);
 const TEST=new URLSearchParams(location.search).has('test');
@@ -21,6 +21,8 @@ const image=creerImage(renderer);
 const filets=(()=>{const N=MOBILE?170:220,g=new THREE.InstancedBufferGeometry(),q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);const a=new Float32Array(N*3);for(let i=0;i<a.length;i++)a[i]=Math.random();g.setAttribute('g',new THREE.InstancedBufferAttribute(a,3));g.instanceCount=N;
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{d:{value:new V3(0,0,1)},l:{value:0},o:{value:0}},vertexShader:'attribute vec3 g;uniform vec3 d;uniform float l,o;varying float a;varying vec2 u;void main(){const float L=34.;vec3 p=mod(g*L-cameraPosition,L)-L*.5;float r=length(p);vec3 k=normalize(p);vec3 s=normalize(cross(d,k)+vec3(1e-4));vec3 w=cameraPosition+p+d*position.y*l+s*position.x*(.012+.0032*r);a=o*smoothstep(1.5,5.,r)*(1.-smoothstep(11.,17.,r));u=position.xy*2.;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
     fragmentShader:'varying float a;varying vec2 u;void main(){gl_FragColor=vec4(vec3(.85,.93,1.)*a*(1.-abs(u.x))*(1.-u.y*u.y),1.);}'}));m.frustumCulled=false;m.renderOrder=9;scene.add(m);return m;})();
+const panache=creerPanache(scene,MOBILE?110:150),oiseaux=creerOiseaux(scene,()=>sons.choucas());
+const CALME=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // ---------- commandes ----------
 const cmd={x:0,y:0,id:null,x0:0,y0:0},K={};let inverse=memo.lire('inverse',false);
 const zone=$('zone'),manette=$('manette'),pouce=$('pouce');
@@ -31,28 +33,40 @@ addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{if(/^Arrow| /.test(e.key))e.preventDefault();if(e.repeat)return;K[e.key]=1;if(e.key===' '||e.key==='Enter'){if(phase==='menu')commencer();else if(phase==='fin')recommencer();else if(vol.etat==='attente')sauter();else ouvrir();}if(e.key==='Escape')retour();if(e.key==='r'&&phase!=='menu'){if(vol.etat==='voile')ressauter();else recommencer();}});addEventListener('keyup',e=>{K[e.key]=0;});
 const lire=()=>{let x=cmd.x,y=cmd.y;const s=inverse?-1:1;if(K.ArrowLeft||K.q)x-=.85;if(K.ArrowRight||K.d)x+=.85;if(K.ArrowDown||K.s)y+=.85*s;if(K.ArrowUp||K.z)y-=.85*s;return[cl(x,-1,1),cl(y,-1,1)];};
 // ---------- partie ----------
-let phase='charge',perso,parties=0;const st={};const record=()=>memo.lire('record',0);
+let phase='charge',perso,parties=0;const st={};
+// chaque montagne a ses records
+let nCarte=CARTES[memo.lire('carte',1)]?memo.lire('carte',1):1,carte=CARTES[nCarte];const cle=k=>nCarte===1?k:k+nCarte;const record=()=>memo.lire(cle('record'),0),noterRecord=s=>memo.ecrire(cle('record'),s);
 const cible=new V3(),cibles=[];
 // ---------- parcours : le trajet se choisit en vol ----------
 const NOMS={A:'Grand canyon',B:'Vallée blanche',F:'La Faille'};
 function viser(i){cible.copy(cibles[i]);}
-function suivreParcours(dt){const p=vol.p;if(vol.etat!=='vol')return;
+function suivreParcours(dt){const p=vol.p;if(vol.etat!=='vol')return;if(nCarte!==1)return suivrePassages();
   if(p.z>840&&p.z<2900){const b=p.x<(axe(p.z)+axeB(p.z))/2;if(b!==(st.route==='B')&&(st.route!=='F')){st.route=b?'B':'A';viser(b?1:0);if(b)dire(NOMS.B,1900);}}
   if(st.route==='A'&&p.z>1680&&p.z<2640){const x=axeF(p.z);if(x-axe(p.z)>95&&Math.abs(p.x-x)<65&&p.y<hauteur(x,p.z)+230){st.faille+=dt;if(st.faille>.8){st.route='F';dire(NOMS.F,1900);}}}
   if(st.route==='F'&&!st.failleOk&&p.z>2700){st.failleOk=true;points(800,'La Faille');}}
-// panneaux flottants à l'entrée des bifurcations
-const entrees=[{id:'B',p:new V3(),de:420,a:930},{id:'F',p:new V3(),de:1120,a:1760}];
-function preparerEntrees(){entrees[0].p.set(axeB(900),0,900);entrees[1].p.set(axeF(1840),0,1840);for(const e of entrees)e.p.y=hauteur(e.p.x,e.p.z)+(e.id==='B'?150:120);}
-function raz(){Object.assign(st,{score:0,prox:0,vmax:0,min:99,arche:false,zPrec:0,t:0,fin:0,secousse:0,tcoeur:0,serie:0,route:'A',faille:0,failleOk:false,ouvert:0,ko:null,rouge:0,palier:0,fete:false,bien:false});viser(0);vol.prete(DEPART);perso.voile.visible=false;perso.sac.visible=true;perso.joue('Idle_Loop',0);camI.dir.set(0,-.35,1).normalize();camI.init=true;poids.saut=poids.vol=poids.voile=0;ori.identity();$('ouvrir').classList.remove('on','urgent');$('alerte').textContent='';$('hud').classList.remove('on');dire('');}
+// passages périlleux : gagnés à la sortie, si on y est resté presque tout du long
+function limites(q){const v=q.voute!==undefined?voutes[q.voute]:null;return v?[v.za,v.zb]:[q.z0,q.z1];}
+function suivrePassages(){const p=vol.p,dz=p.z-st.zPrec;if(dz<=0)return;for(const q of carte.passages){if(st.pass[q.id]===true)continue;const[z0,z1]=limites(q);if(st.zPrec<z0||st.zPrec>z1+30)continue;
+    if(p.z<=z1){const x=axeN(q.axe,p.z);if(q.id==='S'?p.y<obstacles.pont.y(p.x)-.5:q.voute!==undefined?dansVoute(p.x,p.y,p.z)>0:Math.abs(p.x-x)<q.r&&vol.haut<q.h){if(!st.pass[q.id]&&q.id!=='S')dire(q.nom,1500);st.pass[q.id]=(st.pass[q.id]||0)+dz;}}
+    else{if(st.pass[q.id]>(z1-z0)*.72)gagner(q);else st.pass[q.id]=-1e9;}}
+  // le rideau d'eau de la grotte
+  const v=voutes[0];if(v?.rideau&&st.zPrec<v.rideau&&p.z>=v.rideau&&Math.abs(p.x-axeN('axeG',p.z))<36&&p.y<v.s[0][3]+14){st.eau=1;st.secousse=Math.max(st.secousse,.9);sons.cascade();vib([30,20,60,20,30]);}}
+function gagner(q){st.pass[q.id]=true;st.nPass++;// le vent s'engouffre et relance le sauteur
+  vol.elan=1.1;points(q.pts,q.nom);st.souffle=1;vib([40,30,90]);sons.vouf(0,1);const m=memo.lire(cle('parcours'),{});m[q.id]=(m[q.id]||0)+1;memo.ecrire(cle('parcours'),m);if(st.nPass===carte.passages.length)setTimeout(()=>{points(5000,'Tous les passages');dire('Légende !',3000);},900);}
+// panneaux flottants à l'entrée des bifurcations et des passages
+let entrees=[];
+function preparerEntrees(){for(const e of entrees)e.el.remove();entrees=nCarte===1?[{id:'B',nom:NOMS.B,x:axeB(900),z:900,h:150,de:420,a:930},{id:'F',nom:NOMS.F,x:axeF(1840),z:1840,h:120,de:1120,a:1760}]:carte.passages.map(q=>{const z=limites(q)[0];return{id:q.id,nom:q.nom+'  +'+q.pts,x:axeN(q.axe,z),z,h:q.voute!==undefined?26:q.id==='S'?70:60,de:q.vu[0],a:q.vu[1],q};});
+  for(const e of entrees){e.p=new V3(e.x,hauteur(e.x,e.z)+e.h,e.z);const d=e.el=document.createElement('div'),i=document.createElement('div');d.className='entree';i.textContent=e.nom;d.append(i);$('repere').after(d);e.l=i.textContent.length*4.4+16;}}
+function raz(){Object.assign(st,{score:0,prox:0,vmax:0,min:99,arche:false,zPrec:0,t:0,fin:0,secousse:0,tcoeur:0,serie:0,route:'A',faille:0,failleOk:false,ouvert:0,ko:null,rouge:0,palier:0,fete:false,bien:false,pass:{},nPass:0,eau:0,souffle:0,palierV:0,dObs:99,nuit:0,frisson:0,repos:0,tvib:0});oiseaux.raz();viser(0);vol.prete(DEPART);perso.voile.visible=false;perso.sac.visible=true;perso.joue('Idle_Loop',0);camI.dir.set(0,-.35,1).normalize();camI.init=true;poids.saut=poids.vol=poids.voile=0;ori.identity();$('ouvrir').classList.remove('on','urgent');$('vue2').classList.remove('on');$('alerte').textContent='';$('hud').classList.remove('on');dire('');}
 function commencer(){sons.init();phase='jeu';$('menu').classList.remove('on');$('fin').classList.remove('on');$('consigne').classList.add('on');
   const d=document.documentElement;if(MOBILE&&!window.ReactNativeWebView&&!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen({navigationUI:'hide'}).catch(()=>{});}
 // sous voile : on garde le record déjà atteint et on repart du sommet sans attendre l'atterrissage
-function ressauter(){if(phase!=='jeu'||vol.etat!=='voile')return;const s=Math.round(st.score);if(s>record())memo.ecrire('record',s);$('gains').textContent='';recommencer();}
+function ressauter(){if(phase!=='jeu'||vol.etat!=='voile')return;const s=Math.round(st.score);if(s>record())noterRecord(s);$('gains').textContent='';recommencer();}
 function recommencer(){cmd.id=null;cmd.x=cmd.y=0;manette.classList.remove('on');$('encoreVol').classList.remove('on');$('fin').classList.remove('on');raz();phase='jeu';$('consigne').classList.add('on');}
 // touche retour du téléphone ou Échap : retour au menu ; depuis le menu, l'application Android se ferme
-function retour(){if(phase==='charge'||phase==='menu'){window.ReactNativeWebView?.postMessage('quitter');return;}const s=Math.round(st.score);if(phase==='jeu'&&vol.etat==='voile'&&s>record())memo.ecrire('record',s);recommencer();$('consigne').classList.remove('on');$('gains').textContent='';phase='menu';afficherParcours();$('mRecord').textContent=record()?'Ton record : '+fm(record()):'';$('menu').classList.add('on');}
+function retour(){if(phase==='charge'||phase==='menu'){window.ReactNativeWebView?.postMessage('quitter');return;}const s=Math.round(st.score);if(phase==='jeu'&&vol.etat==='voile'&&s>record())noterRecord(s);recommencer();$('consigne').classList.remove('on');$('gains').textContent='';phase='menu';afficherParcours();$('menu').classList.add('on');}
 function sauter(){if(vol.etat!=='attente'||phase!=='jeu')return;parties++;vol.saute();sons.saut();sons.cri();dire('Yahooo !',1500);perso.joue('Jump_Loop',.2);$('consigne').classList.remove('on');$('hud').classList.add('on');vib(30);setTimeout(()=>{if(vol.etat==='vol'&&parties<3)dire('Glisse le doigt : pousse pour plonger, tire pour planer',4200);},1600);}
-function ouvrir(){if(vol.haut<14&&vol.etat==='vol')return;if(!vol.ouvre())return;st.ouvert=vol.haut;sons.ouverture();$('ouvrir').classList.remove('on','urgent');vib([40,60,120]);st.secousse=.5;if(vol.haut<60){points(150,'Ouverture basse');}else if(parties<3)dire('Rejoins la cible. Tire vers toi juste avant de toucher le sol',5200);}
+function ouvrir(){if(vol.haut<14&&vol.etat==='vol')return;if(vol.etat==='vol'&&st.nuit>0){dire('Pas sous la roche !',1200);return;}if(!vol.ouvre())return;st.ouvert=vol.haut;sons.ouverture();$('ouvrir').classList.remove('on','urgent');vib([40,60,120]);st.secousse=.5;if(vol.haut<60){points(150,'Ouverture basse');}else if(parties<3)dire('Rejoins la cible. Tire vers toi juste avant de toucher le sol',5200);}
 const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p);}catch(e){}};
 let tDire;function dire(t,d=2200){const m=$('message');clearTimeout(tDire);m.textContent=t;m.classList.toggle('on',!!t);if(t)tDire=setTimeout(()=>m.classList.remove('on'),d);}
 function points(n,t){st.score+=n;const e=document.createElement('div');e.textContent=`${t}  +${n}`;$('gains').append(e);setTimeout(()=>e.remove(),2300);sons.bonus(st.palier%5);}
@@ -61,11 +75,17 @@ function finir(ev){st.fin=.001;st.ko=ev;$('ouvrir').classList.remove('on','urgen
     if(vz>6.6||pente>1.3){st.titre='Atterrissage brutal';st.sous=pente>1.3?'Le terrain était trop raide pour se poser.':'Tire vers toi juste avant le sol pour freiner.';perso.joue('Death01',.15,true);st.bien=false;vib(200);st.secousse=.8;}
     else{st.bien=true;perso.joue('Jump_Land',.1,true);const pr=Math.round(1500*Math.pow(1-sm(3,260,d),2));if(pr>0)points(pr,d<18?'Sur la cible':'Précision');if(vz<3.2)points(250,'Posé en douceur');points(300,'Saut réussi');st.titre=d<6?'En plein centre !':d<18?'Sur la cible !':d<120?'Beau saut':'Posé loin du but';st.sous=d<18?`À ${d.toFixed(1).replace('.',',')} m du centre.`:`À ${Math.round(d)} m de la cible.`;}}
   else{vol.etat='choc';sons.choc();vib([200,60,200]);st.secousse=1.6;st.rouge=.8;st.bien=false;st.titre=ev==='arbre'?'Dans les sapins':'Percuté la paroi';st.sous=ev==='arbre'?'Garde un peu plus de hauteur au-dessus de la forêt.':vol.p.y<260?'Ouvre le parachute plus tôt, en arrivant dans la vallée.':'Écarte-toi plus tôt des parois.';perso.joue('Jump_Loop',.1);}}
-function resultat(){phase='fin';const s=Math.round(st.score),r=record(),neuf=s>r;if(neuf)memo.ecrire('record',s);if(st.bien)noterParcours(s);$('fParcours').textContent=NOMS[st.route];$('hud').classList.remove('on');$('fTitre').textContent=st.titre;$('fSous').textContent=st.sous;$('fScore').textContent=s.toLocaleString('fr-FR');$('fRecord').textContent=neuf?'Nouveau record':`Record : ${r.toLocaleString('fr-FR')}`;
+function resultat(){phase='fin';const s=Math.round(st.score),r=record(),neuf=s>r;if(neuf)noterRecord(s);if(st.bien&&nCarte===1)noterParcours(s);$('fParcours').textContent=nCarte===1?NOMS[st.route]:st.nPass?`Passages franchis : ${st.nPass} sur ${carte.passages.length}`:'Aucun passage franchi : suis les panneaux';$('hud').classList.remove('on');$('fTitre').textContent=st.titre;$('fSous').textContent=st.sous;$('fScore').textContent=s.toLocaleString('fr-FR');$('fRecord').textContent=neuf?'Nouveau record':`Record : ${r.toLocaleString('fr-FR')}`;
   $('fV').textContent=Math.round(st.vmax*3.6)+' km/h';$('fT').textContent=Math.round(st.t)+' s';$('fP').textContent=st.min>90?'–':(st.min<10?st.min.toFixed(1).replace('.',','):Math.round(st.min))+' m';$('fin').classList.add('on');}
 // meilleur score par parcours réussi, rappelé au menu
-function noterParcours(s){const m=memo.lire('parcours',{});if(!(m[st.route]>=s)){m[st.route]=s;memo.ecrire('parcours',m);}}
-function afficherParcours(){const m=memo.lire('parcours',{});$('mParcours').replaceChildren(...Object.entries(NOMS).map(([k,n])=>{const l=document.createElement('li'),v=document.createElement('span');l.textContent=n;v.textContent=m[k]?fm(m[k]):'à découvrir';l.append(v);return l;}));}
+function noterParcours(s){const m=memo.lire(cle('parcours'),{});if(!(m[st.route]>=s)){m[st.route]=s;memo.ecrire(cle('parcours'),m);}}
+function afficherParcours(){const m=memo.lire(cle('parcours'),{}),u=$('mParcours');u.classList.toggle('deux',nCarte!==1);u.replaceChildren(...(nCarte===1?Object.entries(NOMS):carte.passages.map(q=>[q.id,q.nom])).map(([k,n])=>{const l=document.createElement('li'),v=document.createElement('span');l.textContent=n;v.textContent=nCarte===1?m[k]?fm(m[k]):'à découvrir':m[k]?'✓':'–';l.append(v);return l;}));
+  $('mRecord').textContent=record()?'Ton record : '+fm(record()):'';$('depart').textContent=carte.texte;for(const b of $('cartes').children)b.setAttribute('aria-pressed',+b.dataset.n===nCarte);}
+for(const n in CARTES){const b=document.createElement('button'),t=document.createElement('b'),i=document.createElement('span');b.dataset.n=n;t.textContent=CARTES[n].nom;i.textContent='Départ à '+CARTES[n].depart.toLocaleString('fr-FR')+' m';b.append(t,i);b.addEventListener('click',()=>choisirCarte(+n));$('cartes').append(b);}
+async function choisirCarte(n){if(n===nCarte||phase!=='menu')return;const av=nCarte;try{await chargerCarte(n);memo.ecrire('carte',n);}catch(e){console.error(e);nCarte=av;carte=CARTES[av];phase='menu';$('charge').classList.remove('on');$('menu').classList.add('on');$('mRecord').textContent='Cette montagne n’a pas pu être chargée. Vérifie la connexion et réessaie.';}}
+// télécharge et installe une montagne, puis revient au menu
+async function chargerCarte(n){phase='charge';$('jauge').style.transform='scaleX(0)';$('menu').classList.remove('on');$('charge').classList.add('on');await creerMonde(scene,renderer,q=>{$('jauge').style.transform=`scaleX(${q})`;},n);nCarte=n;carte=CARTES[n];anis=0;taille();
+  cibles.length=0;for(const c of terrain.D.cibles)cibles.push(new V3(c.x,hauteur(c.x,c.z),c.z));preparerEntrees();raz();afficherParcours();camI.fov=fovVue(56);phase='menu';pas(.016);try{await renderer.compileAsync(scene,cam);}catch(e){}rendu();$('charge').classList.remove('on');$('menu').classList.add('on');tp=performance.now();}
 // ---------- caméra ----------
 const camI={dir:new V3(0,-.3,1),pos:new V3(),reg:new V3(),up:new V3(0,1,0),init:true,fov:60,dist:4};const poids={saut:0,vol:0,voile:0};const ori=new THREE.Quaternion(),mB=new THREE.Matrix4(),qB=new THREE.Quaternion();
 const a=new V3(),b=new V3(),c=new V3(),d=new V3();
@@ -76,20 +96,29 @@ function camera(dt,t){const p=vol.p,e=vol.etat,V=vol.v.length();let fov=62;
     b.set(0,1,0).addScaledVector(camI.dir,-camI.dir.y);if(b.lengthSq()<.0025)b.set(Math.sin(vol.cap),0,Math.cos(vol.cap));b.normalize();c.crossVectors(b,camI.dir).normalize();
     const D=mix(3.1,2.55,sm(15,85,V))+(e==='choc'?Math.min(st.fin,1.2)*2.4:0),H=mix(.95,.78,sm(10,80,V))+(e==='choc'?Math.min(st.fin,1.2)*1.6:0);a.copy(p).addScaledVector(camI.dir,-D).addScaledVector(b,H).addScaledVector(c,vol.roulis*.42);
     const k=1-Math.exp(-dt*(vol.t<1.5?5:16));d.copy(vol.v).multiplyScalar(dt);if(e==='vol')camI.pos.add(d),camI.reg.add(d);camI.pos.lerp(a,k);b.multiplyScalar(.35);a.copy(p).addScaledVector(camI.dir,7).add(b);camI.reg.lerp(a,1-Math.exp(-dt*(vol.t<1.5?4:18)));
-    b.normalize().addScaledVector(c,-Math.sin(vol.roulis)*.5).normalize();camI.up.lerp(b,1-Math.exp(-dt*5)).normalize();fov=mix(60,97,sm(12,84,V))+st.prox*4;}
+    b.normalize().addScaledVector(c,-Math.sin(vol.roulis)*.72).normalize();camI.up.lerp(b,1-Math.exp(-dt*5)).normalize();fov=mix(60,99,sm(12,82,V))+st.prox*5+st.souffle*9;
+    if(casque&&e==='vol'&&vol.t>1.1){b.normalize();camI.pos.lerp(a.copy(p).addScaledVector(camI.dir,.98).addScaledVector(b,.10),1-Math.exp(-dt*40));fov+=5;}}
   else{const f=e==='pose';camI.dir.lerp(a.set(Math.sin(vol.cap),f?-.25:-.42,Math.cos(vol.cap)).normalize(),1-Math.exp(-dt*(f?1.2:2.2))).normalize();const D=f?5.4:mix(4.7,11.5,sm(.3,2,vol.tv));a.copy(p).addScaledVector(camI.dir,-D);a.y+=f?1.4:mix(1,2.3,sm(.3,2,vol.tv));d.copy(vol.v).multiplyScalar(f?0:dt);camI.pos.add(d).lerp(a,1-Math.exp(-dt*3.2));b.copy(p);b.y+=f?1.0:mix(0,1.2,sm(.3,2,vol.tv));b.addScaledVector(camI.dir,f?0:3);camI.reg.add(d).lerp(b,1-Math.exp(-dt*5));camI.up.lerp(Y,1-Math.exp(-dt*3)).normalize();fov=f?52:60;}
   // la caméra n'entre jamais dans le rocher
-  if(e!=='attente')for(let i=0;i<8&&camI.pos.y<hauteur(camI.pos.x,camI.pos.z)+.7;i++){camI.pos.lerp(a.copy(p).setY(p.y+.8),.22);}
-  camI.init=false;cam.position.copy(camI.pos);const r=st.secousse*.10+(e==='vol'?Math.min(1.4,Math.pow(V/80,2.6))*.045+st.prox*.03:0);if(r>0){cam.position.x+=(Math.sin(t*71)+Math.sin(t*113+1))*r*.5;cam.position.y+=(Math.sin(t*83+2)+Math.sin(t*127))*r*.5;}
+  if(e!=='attente')for(let i=0;i<8&&(camI.pos.y<hauteur(camI.pos.x,camI.pos.z)+.7||st.nuit>0&&distRochers(camI.pos)<.5);i++){camI.pos.lerp(a.copy(p).setY(p.y+.8),.22);}
+  perso.groupe.visible=!(casque&&e==='vol'&&vol.t>1.35);camI.init=false;cam.position.copy(camI.pos);const rafale=e==='vol'?Math.pow(Math.max(0,Math.sin(t*.9)*Math.sin(t*.37+1)),3)*sm(30,60,V):0;st.rafale=rafale;const r=st.secousse*.10+rafale*.05+(e==='vol'?Math.min(1.4,Math.pow(V/80,2.6))*.045+st.prox*.03:0);if(r>0){cam.position.x+=(Math.sin(t*71)+Math.sin(t*113+1))*r*.5;cam.position.y+=(Math.sin(t*83+2)+Math.sin(t*127))*r*.5;}
   cam.up.copy(camI.up);cam.lookAt(camI.reg);if(r>0)cam.rotateZ(Math.sin(t*61)*r*.10);
   camI.fov+=(fovVue(fov)-camI.fov)*(1-Math.exp(-dt*3));cam.fov=camI.fov;cam.updateProjectionMatrix();}
 // ---------- boucle ----------
 let tp=0,T=0;const fps={s:0,n:0,mauv:0};
+// frôlements, obscurité, paliers de vitesse
+function sensations(dt,V){const p=vol.p;st.nuit=dansVoute(p.x,p.y,p.z);st.repos-=dt;
+  const o=distRochers(p);if(o<17&&o>st.dObs&&!st.passe){st.passe=true;sons.vouf(vol.cote,cl(1.25-o/17));if(o<9)vib(25);if(o<4.5&&V>38)frisson();}if(o>st.dObs+3||o>25)st.passe=o<25;if(o<st.dObs-.5)st.passe=false;st.dObs=o;
+  if(vol.dist<3&&V>45&&vol.t>4.5)frisson();if(vol.dist<7&&vol.t>4.5){st.tvib-=dt;if(st.tvib<0){st.tvib=.16;vib(vol.dist<4?35:16);}}
+  const n=V*3.6>=300?3:V*3.6>=250?2:V*3.6>=200?1:0;if(n>st.palierV){st.palierV=n;dire([0,200,250,300][n]+' km/h !',1000);st.souffle=Math.max(st.souffle,.5);sons.vouf(0,.7);}}
+// une demi-seconde au ralenti quand ça passe vraiment tout près
+function frisson(){if(st.repos>0||CALME||st.fin)return;st.repos=5;st.frisson=.62;sons.coeur();}
+let oeil=1.02;
 function pas(dt){T+=dt;U.uT.value=T;const e0=vol.etat;const[cx,cy]=phase==='jeu'?lire():[0,0];
   if(st.fin===0&&(e0==='vol'||e0==='voile')){const ev=vol.maj(dt,cx,cy);st.t+=dt;const V=vol.v.length();st.vmax=Math.max(st.vmax,V);
     if(e0==='vol'&&vol.t>4.5){const D=vol.dist;st.min=Math.min(st.min,Math.max(.6,D));const pr=1-sm(4,25,D);st.prox+=(pr-st.prox)*(1-Math.exp(-dt*8));if(D<25){const g=(D<6?300:D<12?120:40)*cl(V/50,.5,1.5)*dt;st.score+=g;st.serie+=g;const n=Math.floor(st.serie/400);if(n>st.palier){st.palier=n;sons.bonus(n%5);dire(['Au ras du rocher !','Magnifique !','Quelle ligne !','Incroyable !'][n%4],1300);}}
       if(!st.arche&&st.zPrec<obstacles.archeZ&&vol.p.z>=obstacles.archeZ&&Math.abs(vol.p.x-obstacles.archeX)<70&&vol.p.y<obstacles.archeY){st.arche=true;points(500,'Sous l’arche');}}
-    else st.prox*=Math.exp(-dt*5);suivreParcours(dt);st.zPrec=vol.p.z;if(ev)finir(ev);}
+    else st.prox*=Math.exp(-dt*5);suivreParcours(dt);if(e0==='vol')sensations(dt,V);st.zPrec=vol.p.z;if(ev)finir(ev);}
   else if(e0==='attente'){if(phase==='jeu'){st.tcoeur-=dt;if(st.tcoeur<0){st.tcoeur=.95;sons.coeur();}}}
   if(st.fin>0){st.fin+=dt;st.prox*=Math.exp(-dt*4);if(phase==='jeu'&&st.fin>(st.bien?2.6:1.7))resultat();}
   if(st.bien&&st.fin>1.5&&!st.fete){st.fete=true;perso.joue(st.dcible<18?'Dance_Loop':'Idle_Loop',.4);}
@@ -113,30 +142,33 @@ function pas(dt){T+=dt;U.uT.value=T;const e0=vol.etat;const[cx,cy]=phase==='jeu'
   // lumière et ombre centrées sur le sauteur
   const S=e==='voile'||e==='pose'?9:3.2;if(sc.right!==S){sc.left=sc.bottom=-S;sc.right=sc.top=S;sc.updateProjectionMatrix();}soleil.target.position.copy(vol.p);soleil.target.position.y+=e==='voile'?3:0;soleil.position.copy(soleil.target.position).addScaledVector(U.uSoleil.value,40);
   for(const m of manches){m.sac.rotation.y=2.2+Math.sin(T*.7)*.2;m.sac.rotation.z=-.35+Math.sin(T*2.3)*.08;}
+  st.eau*=Math.exp(-dt*.75);st.souffle*=Math.exp(-dt*2.4);if(st.fin||e!=='vol')st.nuit=e==='choc'?st.nuit:0;
+  // l'œil s'habitue au noir, puis la sortie éblouit
+  {const no=sm(2,45,st.nuit);oeil+=(mix(1.02,2.1,no)-oeil)*(1-Math.exp(-dt*(no>.3?1.5:1.0)));renderer.toneMappingExposure=oeil;U.uEx.value=oeil/1.02;U.uLampe.value+=(no*1.5-U.uLampe.value)*(1-Math.exp(-dt*4));}
+  panache.maj(dt,vol,T);oiseaux.maj(dt,vol);
   camera(dt,T);
   const fu=filets.material.uniforms;fu.d.value.copy(vol.v).normalize();fu.l.value=.2+V*.058;fu.o.value=e==='vol'?sm(18,72,V)*.95:0;filets.visible=fu.o.value>.01;
-  sons.maj(e==='attente'?7:V,e==='vol'?st.prox:0,e==='vol'?poids.vol:e==='voile'?.25:0);interfaceJeu(V);}
+  sons.maj(e==='attente'?7:V*(1+(st.rafale||0)*.35),e==='vol'?st.prox:0,e==='vol'?poids.vol:e==='voile'?.25:0,e==='vol'?vol.cote:0,sm(1,30,st.nuit));interfaceJeu(V);}
 const fm=n=>Math.round(n).toLocaleString('fr-FR');let tHud=0;
 function interfaceJeu(V){if(phase!=='jeu')return;const now=performance.now();const e=vol.etat;
   if(e==='vol'||e==='voile'){a.copy(cible);a.y+=8;const D=vol.p.distanceTo(cible);a.project(cam);const vu=a.z<1&&Math.abs(a.x)<.92&&a.y<.68&&a.y>-.9;const r=$('repere');r.style.opacity=vu&&D>45?1:0;if(vu)r.style.transform=`translate(${(a.x*.5+.5)*innerWidth}px,${(-a.y*.5+.5)*innerHeight}px)`;if(now-tHud>90)$('rDist').textContent=D>995?(D/1000).toFixed(1).replace('.',',')+' km':Math.round(D/5)*5+' m';}
-  for(const q of entrees){const r=$('entree'+q.id),z=vol.p.z;let vu=e==='vol'&&vol.t>2.5&&st.route==='A'&&z>q.de&&z<q.a;if(vu){a.copy(q.p).project(cam);b.copy(q.p).sub(cam.position);vu=b.dot(vol.v)>0;const bo=1-2*(q.id==='B'?92:58)/innerWidth;r.dataset.cote=a.x>bo?'d':a.x<-bo?'g':'';a.x=cl(a.x,-bo,bo);a.y=cl(a.y,-.25,.5);if(vu)r.style.transform=`translate(${(a.x*.5+.5)*innerWidth}px,${(-a.y*.5+.5)*innerHeight}px)`;}r.style.opacity=vu?1:0;}
+  for(const q of entrees){const r=q.el,z=vol.p.z;let vu=e==='vol'&&vol.t>2.5&&(st.route==='A'||nCarte!==1)&&z>q.de&&z<q.a;if(vu){a.copy(q.p).project(cam);b.copy(q.p).sub(cam.position);vu=b.dot(vol.v)>0;const bo=1-2*(q.l+14)/innerWidth;r.dataset.cote=a.x>bo?'d':a.x<-bo?'g':'';a.x=cl(a.x,-bo,bo);a.y=cl(a.y,-.25,.5);if(vu)r.style.transform=`translate(${(a.x*.5+.5)*innerWidth}px,${(-a.y*.5+.5)*innerHeight}px)`;}r.style.opacity=vu?1:0;}
   if(now-tHud<90)return;tHud=now;$('vit').textContent=Math.round(V*3.6);$('alt').textContent=fm(Math.max(0,vol.p.y-hauteur(cible.x,cible.z)));$('score').textContent=fm(st.score);
   const pr=e==='vol'&&vol.t>4.5&&vol.dist<25;$('prox').classList.toggle('on',pr);if(pr){$('pDist').textContent=vol.dist<10?vol.dist.toFixed(1).replace('.',','):Math.round(vol.dist);$('prox').dataset.n=vol.dist<6?3:vol.dist<12?2:1;}
-  const zv=st.route==='B'?1900:2750,bas=e==='vol'&&vol.p.z>zv&&vol.haut<240,ur=bas||(e==='vol'&&vol.p.z>zv-150&&vol.p.y<330);$('ouvrir').classList.toggle('on',e==='vol'&&vol.t>2.5);$('ouvrir').classList.toggle('urgent',ur);$('encoreVol').classList.toggle('on',e==='voile'&&vol.tv>1.2);$('alerte').textContent=ur?'Ouvre le parachute !':e==='voile'&&vol.haut<16&&vol.haut>1&&vol.tang<.4?'Tire vers toi pour freiner':'';}
-function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(!flouOK)return;const u=image.fin;u.f.value=f;u.r.value=st.rouge;u.T.value=T%10;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(f>0?cl(a.x*.5+.5,.2,.8):.5,f>0?cl(a.y*.5+.5,.2,.8):.5);image.rendu(scene,cam,U.uSoleil.value,niv<4);}
-function boucle(t){requestAnimationFrame(boucle);const brut=(t-tp)/1000;tp=t;if(brut>.5||brut<=0)return;const dt=Math.min(brut,.05);pas(dt);rendu();
+  const zv=st.route==='B'?1900:carte.voile,bas=e==='vol'&&vol.p.z>zv&&vol.haut<240,ur=bas||(e==='vol'&&vol.p.z>zv-150&&vol.p.y<330);$('ouvrir').classList.toggle('on',e==='vol'&&vol.t>2.5);$('ouvrir').classList.toggle('urgent',ur);$('vue2').classList.toggle('on',e==='vol'&&vol.t>1);$('encoreVol').classList.toggle('on',e==='voile'&&vol.tv>1.2);$('alerte').textContent=ur?'Ouvre le parachute !':e==='voile'&&vol.haut<16&&vol.haut>1&&vol.tang<.4?'Tire vers toi pour freiner':'';}
+function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(!flouOK)return;const u=image.fin;u.f.value=f;u.r.value=st.rouge;u.T.value=T%10;u.e.value=st.eau;u.o.value=casque&&vol.etat==='vol'?1:0;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(f>0?cl(a.x*.5+.5,.2,.8):.5,f>0?cl(a.y*.5+.5,.2,.8):.5);image.rendu(scene,cam,U.uSoleil.value,niv<4);}
+function boucle(t){requestAnimationFrame(boucle);const brut=(t-tp)/1000;tp=t;if(brut>.5||brut<=0)return;let dt=Math.min(brut,.05);if(st.frisson>0){st.frisson-=dt;dt*=mix(1,.38,sm(0,.18,st.frisson)*(1-sm(.52,.62,st.frisson)));}pas(dt);rendu();
   // mesure de fluidité, toutes les 30 images
   if(document.hidden||TEST)return;fps.s+=brut;if(++fps.n>=30){const m=fps.s/fps.n;fps.s=fps.n=0;if(m>.0215){if(++fps.mauv>=2||m>.034){fps.mauv=0;if(niv<NIV.length-1){niv=Math.min(NIV.length-1,niv+(m>.034?2:1));taille();}else flouOK=false;}}else fps.mauv=0;}}
 addEventListener('resize',()=>taille());document.addEventListener('visibilitychange',()=>{sons.pause(document.hidden);fps.n=fps.s=0;});
 // ---------- démarrage ----------
 $('jouer').addEventListener('click',commencer);$('encore').addEventListener('click',recommencer);$('encoreVol').addEventListener('click',ressauter);$('ouvrir').addEventListener('pointerdown',e=>{e.preventDefault();ouvrir();});
 $('son').addEventListener('click',()=>{sons.init();const m=sons.basculer();$('son').textContent=m?'Son coupé':'Son activé';});
+let casque=memo.lire('casque',false);const majVue=()=>$('vue2').setAttribute('aria-pressed',casque);majVue();$('vue2').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();casque=!casque;memo.ecrire('casque',casque);majVue();});
 const majInv=()=>$('inv').textContent=inverse?'Tirer = plonger':'Tirer = planer';majInv();$('inv').addEventListener('click',()=>{inverse=!inverse;memo.ecrire('inverse',inverse);majInv();});
-(async()=>{try{taille();const [,p]=await Promise.all([creerMonde(scene,renderer,q=>{$('jauge').style.transform=`scaleX(${q})`;}),creerPerso()]);perso=p;scene.add(perso.groupe);taille();
-  for(const c of terrain.D.cibles)cibles.push(new V3(c.x,hauteur(c.x,c.z),c.z));preparerEntrees();sons.prepareCri();raz();afficherParcours();camI.fov=fovVue(56);phase='menu';if(record())$('mRecord').textContent='Ton record : '+fm(record());pas(.016);
-  try{await renderer.compileAsync(scene,cam);}catch(e){}
-  rendu();$('charge').classList.remove('on');$('menu').classList.add('on');tp=performance.now();
-  if(TEST)window.V={vol,st,cam,camI,renderer,scene,perso,pas,rendu,commencer,sauter,ouvrir,recommencer,cmd,taille,hauteur,axe,axeB,axeF,obstacles,cible,U,sons,get phase(){return phase;},set niv(n){niv=n;taille();}};
+(async()=>{try{taille();perso=await creerPerso();scene.add(perso.groupe);sons.prepareCri();
+  try{await chargerCarte(nCarte);}catch(e){if(nCarte===1)throw e;console.error(e);nCarte=1;carte=CARTES[1];await chargerCarte(1);}
+  if(TEST)window.V={vol,st,cam,camI,renderer,scene,perso,pas,rendu,commencer,sauter,ouvrir,recommencer,cmd,taille,hauteur,axe,axeB,axeF,obstacles,voutes,dansVoute,distRochers,axeN,terrain,cible,U,sons,choisirCarte,retour,get carte(){return nCarte;},set casque(c){casque=c;},get phase(){return phase;},set niv(n){niv=n;taille();}};
   if(!new URLSearchParams(location.search).has('fige'))requestAnimationFrame(boucle);}
  catch(e){console.error(e);$('charge').querySelector('p').textContent='Le chargement a échoué. Vérifie la connexion puis recharge la page. ('+e.message+')';}})();
 if('serviceWorker'in navigator&&location.protocol==='https:'&&self===top)navigator.serviceWorker.register('sw.js').catch(()=>{});
