@@ -87,6 +87,7 @@ export async function creerPerso(TE=ORANGE){const OR=TE.hex;
       else if(/thigh|calf/.test(n)&&wv===1){const s=n.endsWith('l')?1:-1;d1.x*=1-.35*Math.max(0,-P.p);d1.z+=P.x*s*.10-P.p*.10;d1.z+=Math.sin(T*19+s*2)*.008*P.v;}
       if(n==='Head'){d1.x-=P.x*.35*wv;}
       d1.normalize();t1.setFromUnitVectors(rep[n].d,d1).multiply(rep[n].q);t2.copy(pa).invert().multiply(t1);b.quaternion.slerp(t2,tot);cur[n]=pa.clone().multiply(b.quaternion);}}
+  groupe.traverse(o=>{o.frustumCulled=false;});
   const api={groupe,racine,os,sac,voile,joue,mixeur,cmd:{x:0,p:0,v:0,tg:0,td:0},
     maj(dt,parts,gonf){T+=dt;for(const n in os){os[n].quaternion.copy(anim[n].q);if(n==='pelvis')os[n].position.copy(anim[n].p);}mixeur.update(dt);for(const n in os){anim[n].q.copy(os[n].quaternion);if(n==='pelvis')anim[n].p.copy(os[n].position);}pose(parts);tissu(gonf);},
     main(s,o){return o.setFromMatrixPosition(os['hand_'+s].matrixWorld);}};

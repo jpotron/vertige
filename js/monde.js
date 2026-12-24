@@ -11,12 +11,14 @@ const fb3=(x,y,z)=>bruit(x,y,z)*.55+bruit(x*2.1+5,y*2.1,z*2.1)*.28+bruit(x*4.3,y
 export const U={uSoleil:{value:new V3(-.42,.8,-.42).normalize()},uT:{value:0},uRelief:{value:null},uMasq:{value:null},uRoche:{value:null},uRocheN:{value:null},uFalaise:{value:null},uHerbe:{value:null},uNeigeN:{value:null},uCiel:{value:null},uOri:{value:new THREE.Vector2()},uTaille:{value:new THREE.Vector2(1,1)},
   // ambiance de la montagne choisie (js/cartes.js)
   uSolC:{value:new V3()},uBr1:{value:new V3()},uBr2:{value:new V3()},uRoc:{value:new V3()},uHerb:{value:new V3()},uArb:{value:new V3()},uCielT:{value:new V3()},uAlt:{value:0},uZB:{value:1},uGr:{value:0},uLampe:{value:0},uEx:{value:1}};
+// Brume : densité moyenne de l'air entre l'œil et le point vu, plus épaisse en bas. Tous les termes restent entre 0 et 1 :
+// l'ancienne formule multipliait un nombre minuscule par un énorme, et des téléphones affichaient un écran blanc à 4 000 m.
 const COMMUN=`
 uniform vec3 uSoleil,uSolC,uBr1,uBr2;uniform float uT,uAlt,uZB,uGr,uLampe;
 #define cSol uSolC
 vec3 cieL(float ny){return mix(vec3(.30,.33,.33),vec3(.52,.70,1.05),.5+.5*ny);}
-vec3 brume(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);vec3 r=v/d;float H=620.;float x=r.y*d/H;
-  float g=abs(x)<.002?1.:(1.-exp(-x))/x;float k=d*(.000030+.000095*exp(-cameraPosition.y/H)*g);float f=1.-exp(-k);
+vec3 brume(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);vec3 r=v/d;float yb=clamp(min(wp.y,cameraPosition.y),0.,9000.),q=exp(-clamp(abs(v.y),0.,9000.)/2480.),q2=q*q;
+  float g=clamp(exp(-yb/620.)*(7.+32.*q+12.*q2+32.*q2*q+7.*q2*q2)/90.,0.,1.);float f=1.-exp(-min(d,30000.)*(.000030+.000095*g));
   float s=pow(max(dot(r,uSoleil),0.),5.);return mix(c,mix(uBr1,uBr2,s*.75),f);}
 `;
 const FIN=`

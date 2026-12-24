@@ -1,6 +1,6 @@
 // Vertige — boucle de jeu, caméra, commandes, effets de vitesse, interface.
 import * as THREE from 'three';
-import {creerMonde,trier,U,DEPART,DEPARTS,terrain,hauteur,obstacles,manches,voutes,dansVoute,distRochers,axe,axeB,axeF,axeN,cl,mix,sm} from './monde.js';import {CARTES} from './cartes.js';import {creerPanache,creerOiseaux} from './effets.js';
+import {creerMonde,trier,U,DEPART,DEPARTS,terrain,hauteur,obstacles,manches,voutes,dansVoute,distRochers,axe,axeB,axeF,axeN,cl,mix,sm} from './monde.js';import {CARTES} from './cartes.js';import {creerPanache,creerOiseaux,creerFumee} from './effets.js';
 import {creerPerso,BLEU} from './perso.js';import {Salon} from './salon.js';import {Duo} from './duo.js';import {vol} from './vol.js';import {sons} from './sons.js';import {creerImage} from './image.js';
 const $=i=>document.getElementById(i),V3=THREE.Vector3,Y=new V3(0,1,0);
 const TEST=new URLSearchParams(location.search).has('test');
@@ -56,7 +56,7 @@ function gagner(q){st.pass[q.id]=true;st.nPass++;// le vent s'engouffre et relan
 // panneaux flottants à l'entrée des bifurcations et des passages
 let entrees=[];
 function preparerEntrees(){for(const e of entrees)e.el.remove();entrees=nCarte===1?[{id:'B',nom:NOMS.B,x:axeB(900),z:900,h:150,de:420,a:930},{id:'F',nom:NOMS.F,x:axeF(1840),z:1840,h:120,de:1120,a:1760}]:carte.passages.map(q=>{const z=limites(q)[0];return{id:q.id,nom:q.nom+'  +'+q.pts,x:axeN(q.axe,z),z,h:q.voute!==undefined?26:q.id==='S'?70:60,de:q.vu[0],a:q.vu[1],q};});
-  for(const e of entrees){e.p=new V3(e.x,hauteur(e.x,e.z)+e.h,e.z);const d=e.el=document.createElement('div'),i=document.createElement('div');d.className='entree';i.textContent=e.nom;d.append(i);$('repere').after(d);e.l=i.textContent.length*4.4+16;}}
+  for(const e of entrees){e.p=new V3(e.x,hauteur(e.x,e.z)+e.h,e.z);const d=e.el=document.createElement('div'),i=document.createElement('div');d.className='entree';i.textContent=e.nom;d.append(i);$('repere').after(d);e.l=i.textContent.length*3.4+10;}}
 function raz(){Object.assign(st,{score:0,prox:0,vmax:0,min:99,arche:false,zPrec:0,t:0,fin:0,secousse:0,tcoeur:0,serie:0,route:'A',faille:0,failleOk:false,ouvert:0,ko:null,rouge:0,palier:0,fete:false,bien:false,pass:{},nPass:0,eau:0,souffle:0,palierV:0,dObs:99,nuit:0,frisson:0,repos:0,tvib:0,compte:0,regarde:false});oiseaux.raz();viser(0);vol.prete(duo?DEPARTS[duo.hote?0:1]:DEPART);perso.voile.visible=false;perso.sac.visible=true;perso.joue('Idle_Loop',0);camI.dir.set(0,-.35,1).normalize();camI.init=true;poids.saut=poids.vol=poids.voile=0;ori.identity();$('ouvrir').classList.remove('on','urgent');$('vue2').classList.remove('on');$('alerte').textContent='';$('hud').classList.remove('on');dire('');}
 function commencer(){sons.init();if(duo)return duo.veut();phase='jeu';$('menu').classList.remove('on');$('fin').classList.remove('on');$('consigne').classList.add('on');
   const d=document.documentElement;if(MOBILE&&!window.ReactNativeWebView&&!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen({navigationUI:'hide'}).catch(()=>{});}
@@ -101,8 +101,8 @@ function camera(dt,t){const p=vol.p,e=vol.etat,V=vol.v.length();let fov=62;
     b.set(0,1,0).addScaledVector(camI.dir,-camI.dir.y);if(b.lengthSq()<.0025)b.set(Math.sin(vol.cap),0,Math.cos(vol.cap));b.normalize();c.crossVectors(b,camI.dir).normalize();
     const D=mix(3.1,2.55,sm(15,85,V))+(e==='choc'?Math.min(st.fin,1.2)*2.4:0),H=mix(.95,.78,sm(10,80,V))+(e==='choc'?Math.min(st.fin,1.2)*1.6:0);a.copy(p).addScaledVector(camI.dir,-D).addScaledVector(b,H).addScaledVector(c,vol.roulis*.42);
     // à deux : le cadre s'élargit et glisse vers le partenaire quand il vole tout près
-    const du=duo?duo.cadre(c,camI.dir,p,dt):0;if(du){const z=Math.abs(du);a.addScaledVector(camI.dir,-.72*z-.9*duo.arr).addScaledVector(b,.07*z).addScaledVector(c,du*.42);}
-    const k=1-Math.exp(-dt*(vol.t<1.5?5:16));d.copy(vol.v).multiplyScalar(dt);if(e==='vol')camI.pos.add(d),camI.reg.add(d);camI.pos.lerp(a,k);b.multiplyScalar(.35);a.copy(p).addScaledVector(camI.dir,7).add(b).addScaledVector(c,du*.42);camI.reg.lerp(a,1-Math.exp(-dt*(vol.t<1.5?4:18)));
+    const du=duo?duo.cadre(c,b,camI.dir,p,dt,st.nuit):null;if(du)a.addScaledVector(camI.dir,-du.z).addScaledVector(b,du.y+.06*du.z).addScaledVector(c,du.x);
+    const k=1-Math.exp(-dt*(vol.t<1.5?5:16));d.copy(vol.v).multiplyScalar(dt);if(e==='vol')camI.pos.add(d),camI.reg.add(d);camI.pos.lerp(a,k);a.copy(p).addScaledVector(camI.dir,7).addScaledVector(b,.35);if(du){const l=du.z+10;a.addScaledVector(c,du.x+du.a*l).addScaledVector(b,du.y+du.b*l);}camI.reg.lerp(a,1-Math.exp(-dt*(vol.t<1.5?4:18)));
     b.normalize().addScaledVector(c,-Math.sin(vol.roulis)*.72).normalize();camI.up.lerp(b,1-Math.exp(-dt*5)).normalize();fov=mix(60,99,sm(12,82,V))+st.prox*5+st.souffle*9;
     if(casque&&e==='vol'&&vol.t>1.1){b.normalize();camI.pos.lerp(a.copy(p).addScaledVector(camI.dir,.98).addScaledVector(b,.10),1-Math.exp(-dt*40));fov+=5;}}
   else{const f=e==='pose';camI.dir.lerp(a.set(Math.sin(vol.cap),f?-.25:-.42,Math.cos(vol.cap)).normalize(),1-Math.exp(-dt*(f?1.2:2.2))).normalize();const D=f?5.4:mix(4.7,11.5,sm(.3,2,vol.tv));a.copy(p).addScaledVector(camI.dir,-D);a.y+=f?1.4:mix(1,2.3,sm(.3,2,vol.tv));d.copy(vol.v).multiplyScalar(f?0:dt);camI.pos.add(d).lerp(a,1-Math.exp(-dt*3.2));b.copy(p);b.y+=f?1.0:mix(0,1.2,sm(.3,2,vol.tv));b.addScaledVector(camI.dir,f?0:3);camI.reg.add(d).lerp(b,1-Math.exp(-dt*5));camI.up.lerp(Y,1-Math.exp(-dt*3)).normalize();fov=f?52:60;}
@@ -125,18 +125,18 @@ function doser(s,dt){const e=s.e,P=s.poids,k=(n,v,r)=>P[n]+=(v-P[n])*(1-Math.exp
 function habiller(pe,s,dt){const e=s.e,V=s.v.length(),G=pe.groupe;G.position.copy(s.p);if(e==='attente'||e==='vol')pe.voile.visible=false;
   G.quaternion.copy(s.ori);
   // le corps tourne autour du bassin en vol, autour des pieds au sol
-  const bas=Math.max(s.poids.saut*sm(.1,.7,s.t),s.poids.vol);if(bas>.01){a.set(0,1,0).applyQuaternion(s.ori);G.position.addScaledVector(a,-.98*bas);if(e!=='attente')G.position.y+=.98*bas*(s.t<1.2&&e==='vol'?1-sm(.1,1.2,s.t)*.45:.35*(1-sm(1.2,2.4,s.t)));}
+  const bas=Math.max(s.poids.saut*sm(.1,.7,s.t),s.poids.vol);if(bas>.01){a.set(0,1,0).applyQuaternion(s.ori);G.position.addScaledVector(a,-.98*bas*G.scale.x);if(e!=='attente')G.position.y+=.98*bas*(s.t<1.2&&e==='vol'?1-sm(.1,1.2,s.t)*.45:.35*(1-sm(1.2,2.4,s.t)));}
   pe.cmd.x=s.roulis/1.18;pe.cmd.p=s.tang;pe.cmd.v=cl(V/60)+s.prox*.3;pe.cmd.tg=cl(-s.roulis+Math.max(0,s.tang));pe.cmd.td=cl(s.roulis+Math.max(0,s.tang));if(e!=='voile')pe.cmd.tg=pe.cmd.td=0;
   pe.maj(dt,s.poids.voile>.02?[['voile',s.poids.voile],['vol',s.poids.vol*(1-s.poids.voile)]]:[['vol',s.poids.vol],['saut',s.poids.saut]],s.poids.vol);
   if(e==='voile'){const o=sm(.12,1.5,s.tv),v=pe.voile;v.visible=true;const ech=mix(.06,1,Math.pow(o,1.4))*(1+Math.sin(s.tv*9)*.06*Math.exp(-s.tv*1.3));v.scale.set(ech,mix(.35,1,sm(0,.5,s.tv)),mix(.12,1,o));v.rotation.z=0;v.rotation.x=mix(-.9,0,sm(0,1.3,s.tv));v.position.set(0,0,0);}
   else if(e==='pose'&&pe.voile.visible){const o=s.fin;const v=pe.voile;v.rotation.x=-sm(0,1.7,o)*1.45;v.scale.y=mix(1,.82,sm(0,1.7,o));v.scale.x=mix(1,.8,sm(.4,2,o));if(o>1.75)v.visible=false;}
 }
 const S0={poids,ori,p:vol.p,v:vol.v};const etatMoi=()=>{S0.e=vol.etat;S0.t=vol.t;S0.tv=vol.tv;S0.roulis=vol.roulis;S0.tang=vol.tang;S0.prox=st.prox;S0.fin=st.fin;S0.geste=gesteCour;S0.score=st.score;S0.fini=phase==='fin';S0.nPass=st.nPass;S0.nuit=st.nuit;return S0;};
-// à deux : trois, deux, un…
-function compter(dt){if(!(st.compte>0))return;const n=Math.ceil(st.compte);st.compte-=dt;const m=Math.ceil(st.compte),t=$('consigne').firstElementChild;if(m>0){if(t.textContent!==String(m)){t.textContent=m;vib(20);}}else if(n>0){t.textContent='Sautez !';vib(90);sons.vouf(0,.6);}}
+// à deux : trois, deux, un… et les deux sautent au même instant, sinon ils se perdent de vue dès le départ
+function compter(dt){if(!(st.compte>0))return;const n=Math.ceil(st.compte);st.compte-=dt;const m=Math.ceil(st.compte),t=$('consigne').firstElementChild;if(m>0){if(t.textContent!==String(m)){t.textContent=m;vib(20);}}else if(n>0){vib(90);sons.vouf(0,.6);sauter();}}
 let oeil=1.02;
 function pas(dt){T+=dt;U.uT.value=T;const e0=vol.etat;const[cx,cy]=phase==='jeu'?lire():[0,0];
-  if(st.fin===0&&(e0==='vol'||e0==='voile')){const ev=vol.maj(dt,cx,cy);st.t+=dt;const V=vol.v.length();st.vmax=Math.max(st.vmax,V);
+  if(st.fin===0&&(e0==='vol'||e0==='voile')){const ev=vol.maj(dt,cx,cy);st.t+=dt;if(duo&&e0==='vol'&&!ev)duo.rapproche(vol,dt);const V=vol.v.length();st.vmax=Math.max(st.vmax,V);
     if(e0==='vol'&&vol.t>4.5){const D=vol.dist;st.min=Math.min(st.min,Math.max(.6,D));const pr=1-sm(4,25,D);st.prox+=(pr-st.prox)*(1-Math.exp(-dt*8));if(D<25){const g=(D<6?300:D<12?120:40)*cl(V/50,.5,1.5)*dt;st.score+=g;st.serie+=g;const n=Math.floor(st.serie/400);if(n>st.palier){st.palier=n;sons.bonus(n%5);dire(['Au ras du rocher !','Magnifique !','Quelle ligne !','Incroyable !'][n%4],1300);}}
       if(!st.arche&&st.zPrec<obstacles.archeZ&&vol.p.z>=obstacles.archeZ&&Math.abs(vol.p.x-obstacles.archeX)<70&&vol.p.y<obstacles.archeY){st.arche=true;points(500,'Sous l’arche');}}
     else st.prox*=Math.exp(-dt*5);suivreParcours(dt);if(e0==='vol')sensations(dt,V);st.zPrec=vol.p.z;if(ev)finir(ev);}
@@ -166,13 +166,16 @@ function pas(dt){T+=dt;U.uT.value=T;const e0=vol.etat;const[cx,cy]=phase==='jeu'
   const fu=filets.material.uniforms;fu.d.value.copy(vol.v).normalize();fu.l.value=.2+V*.058;fu.o.value=e==='vol'?sm(18,72,V)*.95:0;filets.visible=fu.o.value>.01;
   sons.maj(e==='attente'?7:V*(1+(st.rafale||0)*.35),e==='vol'?st.prox:0,e==='vol'?poids.vol:e==='voile'?.25:0,e==='vol'?vol.cote:0,sm(1,30,st.nuit));interfaceJeu(V);duo?.hud(cam,performance.now());}
 const fm=n=>Math.round(n).toLocaleString('fr-FR');let tHud=0;
-function interfaceJeu(V){if(phase!=='jeu')return;const now=performance.now();const e=vol.etat;
-  if(e==='vol'||e==='voile'){a.copy(cible);a.y+=8;const D=vol.p.distanceTo(cible);a.project(cam);const vu=a.z<1&&Math.abs(a.x)<.92&&a.y<.68&&a.y>-.9;const r=$('repere');r.style.opacity=vu&&D>45?1:0;if(vu)r.style.transform=`translate(${(a.x*.5+.5)*innerWidth}px,${(-a.y*.5+.5)*innerHeight}px)`;if(now-tHud>90)$('rDist').textContent=D>995?(D/1000).toFixed(1).replace('.',',')+' km':Math.round(D/5)*5+' m';}
-  for(const q of entrees){const r=q.el,z=vol.p.z;let vu=e==='vol'&&vol.t>2.5&&(st.route==='A'||nCarte!==1)&&z>q.de&&z<q.a;if(vu){a.copy(q.p).project(cam);b.copy(q.p).sub(cam.position);vu=b.dot(vol.v)>0;const bo=1-2*(q.l+14)/innerWidth;r.dataset.cote=a.x>bo?'d':a.x<-bo?'g':'';a.x=cl(a.x,-bo,bo);a.y=cl(a.y,-.25,.5);if(vu)r.style.transform=`translate(${(a.x*.5+.5)*innerWidth}px,${(-a.y*.5+.5)*innerHeight}px)`;}r.style.opacity=vu?1:0;}
+// les étiquettes flottantes contournent le personnage et ne se chevauchent pas : x,y = pointe ; l = demi-largeur ; h = hauteur
+const pris=[];function placer(x,y,l,h){for(let n=0;n<2;n++)for(const r of pris)if(x+l>r[0]&&x-l<r[2]&&y>r[1]&&y-h<r[3])y=r[1]-4;pris.push([x-l,y-h,x+l,y]);return y;}
+function reserver(){pris.length=0;const e=vol.etat;if(casque&&e==='vol')return;a.copy(vol.p);if(e==='voile')a.y+=.9;const l=a.distanceTo(cam.position);a.project(cam);if(a.z>1)return;const r=innerHeight/(2*Math.tan(cam.fov*Math.PI/360)*l),x=(a.x*.5+.5)*innerWidth,y=(-a.y*.5+.5)*innerHeight;pris.push([x-1.25*r,y-(e==='voile'?1.3:.75)*r,x+1.25*r,y+(e==='voile'?1.2:.8)*r]);}
+function interfaceJeu(V){if(phase!=='jeu')return;const now=performance.now();const e=vol.etat;reserver();
+  if(e==='vol'||e==='voile'){a.copy(cible);a.y+=8;const D=vol.p.distanceTo(cible);a.project(cam);const vu=a.z<1&&Math.abs(a.x)<.92&&a.y<.68&&a.y>-.9;const r=$('repere');r.style.opacity=vu&&D>45?1:0;if(vu&&D>45){const x=(a.x*.5+.5)*innerWidth;r.style.transform=`translate(${x}px,${placer(x,(-a.y*.5+.5)*innerHeight,20,26)}px)`;}if(now-tHud>90)$('rDist').textContent=D>995?(D/1000).toFixed(1).replace('.',',')+' km':Math.round(D/5)*5+' m';}
+  for(const q of entrees){const r=q.el,z=vol.p.z;let vu=e==='vol'&&vol.t>2.5&&(st.route==='A'||nCarte!==1)&&z>q.de&&z<q.a;if(vu){a.copy(q.p).project(cam);b.copy(q.p).sub(cam.position);vu=b.dot(vol.v)>0;const bo=1-2*(q.l+14)/innerWidth;r.dataset.cote=a.x>bo?'d':a.x<-bo?'g':'';a.x=cl(a.x,-bo,bo);a.y=cl(a.y,-.25,.5);if(vu){const x=(a.x*.5+.5)*innerWidth;r.style.transform=`translate(${x}px,${placer(x,(-a.y*.5+.5)*innerHeight,q.l,28)}px)`;}}r.style.opacity=vu?1:0;}
   if(now-tHud<90)return;tHud=now;$('vit').textContent=Math.round(V*3.6);$('alt').textContent=fm(Math.max(0,vol.p.y-hauteur(cible.x,cible.z)));$('score').textContent=fm(st.score);
   const pr=e==='vol'&&vol.t>4.5&&vol.dist<25;$('prox').classList.toggle('on',pr);if(pr){$('pDist').textContent=vol.dist<10?vol.dist.toFixed(1).replace('.',','):Math.round(vol.dist);$('prox').dataset.n=vol.dist<6?3:vol.dist<12?2:1;}
   const zv=st.route==='B'?1900:carte.voile,bas=e==='vol'&&vol.p.z>zv&&vol.haut<240,ur=bas||(e==='vol'&&vol.p.z>zv-150&&vol.p.y<330);$('ouvrir').classList.toggle('on',e==='vol'&&vol.t>2.5);$('ouvrir').classList.toggle('urgent',ur);{const rep=duo?!duo.moi&&(duo.lui&&vol.t>1||e==='voile'&&vol.tv>1.2):e==='voile'&&vol.tv>1.2;$('vue2').classList.toggle('on',e==='vol'&&vol.t>1&&!rep);$('encoreVol').classList.toggle('on',rep);}$('alerte').textContent=ur?'Ouvre le parachute !':e==='voile'&&vol.haut<16&&vol.haut>1&&vol.tang<.4?'Tire vers toi pour freiner':'';}
-function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(!flouOK)return;const u=image.fin;u.f.value=f;u.r.value=st.rouge;u.T.value=T%10;u.e.value=st.eau;u.o.value=casque&&vol.etat==='vol'?1:0;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(f>0?cl(a.x*.5+.5,.2,.8):.5,f>0?cl(a.y*.5+.5,.2,.8):.5);image.rendu(scene,cam,U.uSoleil.value,niv<4);}
+function rendu(){trier(cam.position);renderer.info.reset();renderer.render(scene,cam);const V=vol.v.length(),f=vol.etat==='vol'?sm(24,76,V)+st.prox*.3:0;if(!flouOK)return;const u=image.fin;u.f.value=f;u.r.value=st.rouge;u.T.value=T%10;u.e.value=st.eau;u.o.value=casque&&vol.etat==='vol'?1:0;a.copy(vol.v).normalize().multiplyScalar(300).add(cam.position).project(cam);u.c.value.set(f>0?cl(a.x*.5+.5,.2,.8):.5,f>0?cl(a.y*.5+.5,.2,.8):.5);if(duo)duo.nette(cam,u.net.value,u.net2.value,vol);else u.net.value.set(0,0,0);image.rendu(scene,cam,U.uSoleil.value,niv<4);}
 function boucle(t){requestAnimationFrame(boucle);const brut=(t-tp)/1000;tp=t;if(brut>.5||brut<=0)return;let dt=Math.min(brut,.05);if(st.frisson>0){st.frisson-=dt;dt*=mix(1,.38,sm(0,.18,st.frisson)*(1-sm(.52,.62,st.frisson)));}pas(dt);rendu();
   // mesure de fluidité, toutes les 30 images
   if(document.hidden||TEST)return;fps.s+=brut;if(++fps.n>=30){const m=fps.s/fps.n;fps.s=fps.n=0;if(m>.0215){if(++fps.mauv>=2||m>.034){fps.mauv=0;if(niv<NIV.length-1){niv=Math.min(NIV.length-1,niv+(m>.034?2:1));taille();}else flouOK=false;}}else fps.mauv=0;}}
@@ -181,7 +184,7 @@ addEventListener('resize',()=>taille());document.addEventListener('visibilitycha
 let tAvis;function avis(t,d=6000){const m=$('avis');clearTimeout(tAvis);if(t)m.textContent=t;m.classList.toggle('on',!!t);if(t)tAvis=setTimeout(()=>m.classList.remove('on'),d);}
 let suite=Promise.resolve();
 // ce que le mode à deux a le droit de demander au jeu
-const PONT={cam,avis,doser,habiller,get phase(){return phase;},get carte(){return nCarte;},etat:etatMoi,depart:h=>DEPARTS[h?0:1],
+const PONT={cam,avis,placer,fumee:creerFumee(scene),doser,habiller,get phase(){return phase;},get carte(){return nCarte;},etat:etatMoi,depart:h=>DEPARTS[h?0:1],
   async partenaire(){const c=await creerPerso(BLEU);scene.add(c.groupe);try{await renderer.compileAsync(scene,cam);}catch(e){}return c;},
   // l'invité installe la montagne choisie par l'autre
   montagne(n){return suite=suite.catch(()=>{}).then(async()=>{if(!CARTES[n])throw Error('montagne inconnue');for(let i=0;i<200&&phase==='charge';i++)await new Promise(r=>setTimeout(r,100));if(n===nCarte)return;if(phase!=='menu')versMenu();await installer(n);});},
