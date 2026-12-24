@@ -44,7 +44,7 @@ export default function App() {
       {erreur ? (
         <View style={styles.centre}>
           <Text style={styles.titre}>Vertige</Text>
-          <Text style={styles.texte}>Le premier lancement a besoin d'Internet (Wi-Fi conseillé : environ 11 Mo).{'\n'}Ensuite, le jeu fonctionne aussi hors ligne.</Text>
+          <Text style={styles.texte}>Le premier lancement a besoin d'Internet (Wi-Fi conseillé : environ 12 Mo).{'\n'}Ensuite, le jeu fonctionne aussi hors ligne.</Text>
           <Pressable style={styles.bouton} onPress={() => { setErreur(false); setCle((k) => k + 1); }}>
             <Text style={styles.boutonTexte}>Réessayer</Text>
           </Pressable>
@@ -66,6 +66,7 @@ export default function App() {
           onMessage={surMessage}
           onShouldStartLoadWithRequest={autoriser}
           onError={() => setErreur(true)}
+          onRenderProcessGone={() => setCle((k) => k + 1)}
         />
       )}
     </View>

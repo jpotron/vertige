@@ -251,15 +251,15 @@ function creerEau(scene){
   for(const l of D.lacs){const lac=new THREE.Mesh(g,ml);lac.position.set(l.x,l.y+.6,l.z);lac.scale.set(l.rx*1.35,1,l.rz*1.35);lac.renderOrder=3;scene.add(lac);}return m;}
 // ---------- rochers : plongeoir, aiguilles, arche ----------
 export const obstacles={aiguilles:[],arche:[],archeZ:1985,pont:null};
-export const DEPART=new V3(0,0,6.1);
+export const DEPART=new V3(0,0,6.1),DEPARTS=[new V3(.62,0,6.1),new V3(-.62,0,6.1)];// seul au milieu, ou côte à côte
 function creerRochers(scene){const mr=(v)=>matRoche(true,v);
   // le plongeoir de pierre au-dessus du vide
   const top=hauteur(0,-7)+.25;const g=objetRoche(new THREE.BoxGeometry(4.6,3.4,17,26,18,80),v=>{const t=(v.z+8.5)/17;const e=mix(1,.52,sm(.25,1,t));v.x*=e*(1+.0*t);v.y=v.y>0?v.y:v.y*mix(1.5,.42,sm(.1,1,t));
       const b=fb3(v.x*.55+3,v.y*.6,v.z*.45),c=fb3(v.x*1.7,v.y*1.7,v.z*1.5);const h=mix(1,.12,sm(-.2,1.7,v.y)),k=mix(1,.45,sm(.6,1.7,v.y));v.x+=(b*1.1+c*.4)*k;v.y+=(b*1.3+c*.4)*h;v.z+=(b*.8+c*.3)*k*mix(.5,1,sm(.8,1,t));});
   const l=new THREE.Mesh(g,mr(1));l.position.set(0,top-1.7,0);l.receiveShadow=true;scene.add(l);
   // cherche le bord réel du rocher : les orteils dépassent au-dessus du vide
-  {l.updateMatrixWorld(true);const rc=new THREE.Raycaster(),bas=new V3(0,-1,0),o=new V3();const sol=z=>{let m=1e9;for(const x of[-.14,.14]){rc.set(o.set(x,top+3,z),bas);const h=rc.intersectObject(l,false)[0];m=Math.min(m,h?h.point.y:-1e9);}return m;};
-    let z=5,y=sol(5);for(let k=5;k<11;k+=.06){const h=sol(k);if(h<y-.16||h<top-.8)break;z=k;y=h;}DEPART.z=z-.10;DEPART.y=sol(z-.10)+.02;}
+  {l.updateMatrixWorld(true);const rc=new THREE.Raycaster(),bas=new V3(0,-1,0),o=new V3();const sol=(z,cx)=>{let m=1e9;for(const x of[cx-.14,cx+.14]){rc.set(o.set(x,top+3,z),bas);const h=rc.intersectObject(l,false)[0];m=Math.min(m,h?h.point.y:-1e9);}return m;};
+    for(const P of[DEPART,...DEPARTS]){let z=5,y=sol(5,P.x);for(let k=5;k<11;k+=.06){const h=sol(k,P.x);if(h<y-.16||h<top-.8)break;z=k;y=h;}P.z=z-.10;P.y=sol(z-.10,P.x)+.02;}}
   for(const[x,z,s]of[[-3.4,-4,1.1],[3.6,-6,1.5],[-5.5,-9,2.2],[2.9,-1.5,.6],[7,-3,1.8],[-8,-2,1.4]]){const b=new THREE.Mesh(objetRoche(new THREE.IcosahedronGeometry(1,4),v=>{const k=1+fb3(v.x*1.3+x,v.y*1.3,v.z*1.3+z)*.6;v.multiplyScalar(k*s);v.y*=.75;}),mr(1));b.position.set(x,hauteur(x,z)+s*.15,z);b.receiveShadow=true;scene.add(b);}
   // aiguilles dans le canyon : [z, décalage, hauteur, rayon]
   for(const[z,d,h,r,na='axe']of carte.aiguilles){const ax=v=>axeN(na,v),x=ax(z)+d,y=hauteur(x,z)-12;const f=new THREE.CylinderGeometry(.16,1,1,26,44,false);
