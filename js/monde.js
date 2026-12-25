@@ -1,5 +1,5 @@
 // Le décor : relief, ciel, sapins, eau, nuages, village, rochers à frôler.
-import * as THREE from 'three';import {CARTES} from './cartes.js';
+import * as THREE from 'three';import {CARTES} from './cartes.js';import {pont,Q} from './image.js';
 const V3=THREE.Vector3,A='./assets/';
 export const cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{const t=cl((x-a)/(b-a));return t*t*(3-2*t);};
 // petit bruit 3D (rochers)
@@ -10,7 +10,7 @@ const fb3=(x,y,z)=>bruit(x,y,z)*.55+bruit(x*2.1+5,y*2.1,z*2.1)*.28+bruit(x*4.3,y
 
 export const U={uSoleil:{value:new V3(-.42,.8,-.42).normalize()},uT:{value:0},uRelief:{value:null},uMasq:{value:null},uRoche:{value:null},uRocheN:{value:null},uFalaise:{value:null},uHerbe:{value:null},uNeigeN:{value:null},uCiel:{value:null},uOri:{value:new THREE.Vector2()},uTaille:{value:new THREE.Vector2(1,1)},
   // ambiance de la montagne choisie (js/cartes.js)
-  uSolC:{value:new V3()},uBr1:{value:new V3()},uBr2:{value:new V3()},uRoc:{value:new V3()},uHerb:{value:new V3()},uArb:{value:new V3()},uCielT:{value:new V3()},uAlt:{value:0},uZB:{value:1},uGr:{value:0},uLampe:{value:0},uEx:{value:1}};
+  uSolC:{value:new V3()},uBr1:{value:new V3()},uBr2:{value:new V3()},uRoc:{value:new V3()},uHerb:{value:new V3()},uArb:{value:new V3()},uCielT:{value:new V3()},uAlt:{value:0},uZB:{value:1},uGr:{value:0},uLampe:{value:0},...pont.uniforms};
 // Brume : densité moyenne de l'air entre l'œil et le point vu, plus épaisse en bas. Tous les termes restent entre 0 et 1 :
 // l'ancienne formule multipliait un nombre minuscule par un énorme, et des téléphones affichaient un écran blanc à 4 000 m.
 const COMMUN=`
@@ -37,7 +37,7 @@ const trace=(T,z)=>{const q=cl(z/40,0,T.length-1.001),i=q|0;return mix(T[i],T[i+
 // axes des trois parcours : grand canyon, Vallée blanche, la Faille
 export const axe=z=>trace(D.axe,z),axeB=z=>trace(D.axeB,z),axeF=z=>trace(D.axeF,z),axeN=(k,z)=>trace(D[k],z);
 
-const tex=(u,o={})=>new Promise((ok,ko)=>new THREE.TextureLoader().load(A+u,t=>{t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=1;if(o.srgb)t.colorSpace=THREE.SRGBColorSpace;if(o.nomip){t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;}ok(t);},undefined,()=>ko(Error('image '+u))));
+const tex=(u,o={})=>new Promise((ok,ko)=>new THREE.TextureLoader().load(A+u,t=>{t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=o.an?1:Q.aniso;if(o.srgb)t.colorSpace=THREE.SRGBColorSpace;if(o.nomip){t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;}ok(t);},undefined,()=>ko(Error('image '+u))));
 
 // ---------- matière du relief (roche, herbe, neige) ----------
 const VERT=`
@@ -67,6 +67,7 @@ vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*w;
 gl_Position=projectionMatrix*viewMatrix*w;}`;
 const FRAG=`
 #include <common>
+${COMMUN}${pont.glsl('uSoleil')}
 #include <packing>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
@@ -78,7 +79,6 @@ varying vec3 vN;varying float vAo;
 #ifdef BLOC
 varying float vVis;
 #endif
-${COMMUN}
 const float MO=.085;
 void main(){
   vec3 w=vP;float dist=length(w-cameraPosition),wy=w.y-uAlt;
@@ -98,7 +98,7 @@ void main(){
   vec3 n=normalize(vec3(nn.x,sqrt(max(.01,1.-dot(nn,nn))),nn.y));float ao=R.z,vis=R.w;
   const float EM=1./185.,EN=1./41.;
 #endif
-  float raide=1.-smoothstep(.56,.80,n.y),loin=smoothstep(60.,700.,dist),lo2=smoothstep(500.,2600.,dist);
+  vec3 nG=n;float raide=1.-smoothstep(.56,.80,n.y),loin=smoothstep(60.,700.,dist),lo2=smoothstep(500.,2600.,dist);
   float bw=smoothstep(.3,.7,abs(n.x)/(abs(n.x)+abs(n.z)+1e-3));
   float g1=texture2D(uRoche,w.xz/310.).g/MO,g2=texture2D(uRoche,w.zx/61.+.4).g/MO;
   // ---- falaise : grandes structures, blocs, grain ; deux faces verticales
@@ -142,6 +142,9 @@ void main(){
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
   ombre=getShadowMask();
 #endif
+#ifdef OMBRE
+  vis=ombreL(w,nG,gl_FragCoord.xy,vis);
+#endif
   float nl=max(dot(n,uSoleil),0.);vis*=mix(1.,smoothstep(.10,.75,cre),raide*(1.-sn));
   vec3 lum=cSol*nl*vis*ombre+cieL(n.y)*(.25+.75*ao)*1.62+vec3(.46,.37,.26)*(1.-n.y*.5)*(.30+.70*ao)*.66;
   lum+=sn*vec3(.05,.09,.17)*ao;
@@ -162,11 +165,11 @@ function objetRoche(g,f){ // déplace les sommets et calcule normales + occlusio
 // ---------- chargement d'une montagne ; la précédente est effacée ----------
 let monde=null,commun=null,carte=CARTES[1];
 export const carteCourante=()=>carte;
-function effacer(scene){if(!monde)return;scene.remove(monde);monde.traverse(o=>{o.geometry?.dispose();for(const m of[].concat(o.material||[])){m.map?.dispose();m.dispose();}if(o.isInstancedMesh)o.dispose();});monde=null;for(const b of blocs)if(b.simple){b.fin.dispose();b.simple.dispose();}blocs.length=0;grille.clear();manches.length=0;voutes.length=0;obstacles.aiguilles.length=0;obstacles.arche.length=0;obstacles.pont=null;U.uRelief.value?.dispose();U.uMasq.value?.dispose();scene.environment?.dispose();scene.environment=null;}
+function effacer(scene){if(!monde)return;scene.remove(monde);monde.traverse(o=>{o.geometry?.dispose();for(const m of[].concat(o.material||[])){m.map?.dispose();m.dispose();}if(o.isInstancedMesh)o.dispose();});monde=null;for(const b of blocs)if(b.simple){b.fin.dispose();b.simple.dispose();}blocs.length=0;grille.clear();manches.length=0;voutes.length=0;obstacles.aiguilles.length=0;obstacles.arche.length=0;obstacles.pont=null;pont.oublie();U.uRelief.value?.dispose();U.uMasq.value?.dispose();scene.environment?.dispose();scene.environment=null;}
 export async function creerMonde(racine,renderer,prog,numero=1){
   const nv=CARTES[numero],n=commun?5:12;let k=0;const p=x=>x.then(v=>{prog(++k/n);return v;});
   const [dj,bin,relief,masq,tc]=await Promise.all([p(fetch(A+nv.fichiers[0]+'.json').then(r=>r.json())),p(fetch(A+nv.fichiers[0]+'.bin').then(r=>{if(!r.ok)throw Error('terrain');return r.arrayBuffer();})),
-    p(tex(nv.fichiers[1],{nomip:1,an:1})),p(tex(nv.fichiers[2])),commun||Promise.all([p(tex('roche.jpg',{srgb:1})),p(tex('roche-n.jpg')),p(tex('herbe.jpg',{srgb:1})),p(tex('neige-n.jpg')),p(tex('ciel.jpg',{srgb:1,nomip:1,an:1})),p(tex('sapin2.png')),p(tex('falaise.jpg'))])]);
+    p(tex(nv.fichiers[1],{nomip:1,an:1})),p(tex(nv.fichiers[2])),commun||Promise.all([p(tex('roche.jpg',{srgb:1})),p(tex('roche-n.jpg')),p(tex('herbe.jpg',{srgb:1})),p(tex('neige-n.jpg')),p(tex('ciel.jpg',{srgb:1,nomip:1,an:1})),p(tex('sapin2.png',{an:1})),p(tex('falaise.jpg'))])]);
   // tout est téléchargé : on peut remplacer l'ancienne montagne
   effacer(racine);commun=tc;carte=nv;const [roche,rocheN,herbe,neigeN,ciel,sapin,falaise]=tc;U.uFalaise.value=falaise;const scene=monde=new THREE.Group();racine.add(monde);
   for(const[k,v]of[['uSolC',nv.sol],['uBr1',nv.brume],['uBr2',nv.brumeSoleil],['uRoc',nv.roche],['uHerb',nv.herbe],['uArb',nv.arbre],['uCielT',nv.ciel]])U[k].value.set(...v);U.uAlt.value=nv.alt;U.uZB.value=nv.neigeVallee;U.uGr.value=nv.sombre;U.uLampe.value=0;
@@ -185,21 +188,19 @@ export async function creerMonde(racine,renderer,prog,numero=1){
     for(let r=r0;r<r1;r++)for(let c=c0;c<c1;c++){const a=r*K+c,d=a+K;const h=Math.abs(pos[a*3+1]-pos[(d+1)*3+1]),g=Math.abs(pos[(a+1)*3+1]-pos[d*3+1]);if(h<g)ix.push(a,d,d+1,a,d+1,a+1);else ix.push(a,d,a+1,a+1,d,d+1);}
     for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)b.expandByPoint(v.fromArray(pos,(r*K+c)*3));
     const g=new THREE.BufferGeometry();g.setAttribute('position',pa);g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix),1));g.boundingBox=b;g.boundingSphere=b.getBoundingSphere(new THREE.Sphere());
-    const m=new THREE.Mesh(g,mt);m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);
+    const m=new THREE.Mesh(g,mt);m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);pont.porte(m);
     // au loin, une rangée sur deux ; les bords gardent tous leurs points pour ne laisser aucune fente
     const il=[];for(let r=r0;r<r1;r+=2)for(let c=c0;c<c1;c+=2){const R2=Math.min(r1,r+2),C2=Math.min(c1,c+2),q=[r*K+c];if(c===c0&&R2-r>1)q.push((r+1)*K+c);q.push(R2*K+c);if(R2===r1&&C2-c>1)q.push(R2*K+c+1);q.push(R2*K+C2);if(C2===c1&&R2-r>1)q.push((r+1)*K+C2);q.push(r*K+C2);if(r===r0&&C2-c>1)q.push(r*K+c+1);for(let i=1;i<q.length-1;i++)il.push(q[0],q[i],q[i+1]);}
     const gl=new THREE.BufferGeometry();gl.setAttribute('position',pa);gl.setIndex(new THREE.BufferAttribute(new Uint32Array(il),1));gl.boundingBox=b;gl.boundingSphere=g.boundingSphere;blocs.push({m,s:g.boundingSphere,o:.1,fin:g,simple:gl});}
   creerCiel(scene);creerLointain(scene);creerSapins(scene,new Uint16Array(bin,R*K*4),sapin);const me=creerEau(scene);creerRochers(scene);creerVoutes(scene,me);if(nv.passerelle)creerPasserelle(scene,nv.passerelle);creerBlocs(scene);creerVallee(scene);creerNuages(scene);
   // reflets pour le casque et les tissus
-  const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');x.fillStyle='#5f6d5c';x.fillRect(0,0,512,256);x.drawImage(ciel.image,0,0,512,144);const e=new THREE.CanvasTexture(c);e.mapping=THREE.EquirectangularReflectionMapping;e.colorSpace=THREE.SRGBColorSpace;
-  const pm=new THREE.PMREMGenerator(renderer);const rc=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType}),cc=new THREE.CubeCamera(1,19000,rc);cc.position.set(axe(520),hauteur(axe(520),520)+330,520);
-  const om=renderer.shadowMap.enabled;renderer.shadowMap.enabled=false;{const v=racine.children.filter(o=>o!==monde&&o.visible&&!o.isLight);v.forEach(o=>o.visible=false);cc.update(renderer,racine);v.forEach(o=>o.visible=true);}renderer.shadowMap.enabled=om;racine.environment=pm.fromCubemap(rc.texture).texture;racine.environmentIntensity=1.15;rc.dispose();e.dispose();pm.dispose();prog(1);
+  {const v=racine.children.filter(o=>o!==monde&&o.visible&&!o.isLight);v.forEach(o=>o.visible=false);racine.environment=pont.environnement(racine,new V3(axe(520),hauteur(axe(520),520)+330,520));v.forEach(o=>o.visible=true);}prog(1);
 }
-const CIEL=`uniform sampler2D uCiel;uniform vec3 uCielT;uniform float uEx;vec3 ciel(vec3 d){float u=(atan(d.z,d.x)-atan(uSoleil.z,uSoleil.x))/6.28318+.595;float e=asin(clamp(d.y,-1.,1.)),es=asin(uSoleil.y);e=e<es?e*.8378/es:.8378+(e-es)*(1.5708-.8378)/(1.5708-es);float v=.5-e/3.14159;
-  vec3 c=texture2D(uCiel,vec2(u,min(v,.497)/.5625)).rgb;c=pow(c,vec3(.9))*1.12*uCielT*uEx;return mix(c,uBr1*.95,smoothstep(.10,-.02,d.y));}`;
+const CIEL=`uniform sampler2D uCiel;uniform vec3 uCielT;vec3 ciel(vec3 d){float u=(atan(d.z,d.x)-atan(uSoleil.z,uSoleil.x))/6.28318+.595;float e=asin(clamp(d.y,-1.,1.)),es=asin(uSoleil.y);e=e<es?e*.8378/es:.8378+(e-es)*(1.5708-.8378)/(1.5708-es);float v=.5-e/3.14159;
+  vec3 c=texture2D(uCiel,vec2(u,min(v,.497)/.5625)).rgb;c*=uCielT;float m=max(c.r,max(c.g,c.b));c*=.52/max(1.10-m,.07);c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.25);return mix(c,uBr1*.95,smoothstep(.10,-.02,d.y));}`;
 function creerCiel(scene){const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.ShaderMaterial({uniforms:U,side:THREE.BackSide,depthWrite:false,depthTest:true,toneMapped:false,
   vertexShader:'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-  fragmentShader:`varying vec3 d;${COMMUN}${CIEL}void main(){gl_FragColor=vec4(ciel(normalize(d)),1.);\n#include <colorspace_fragment>\n}`}));m.frustumCulled=false;m.renderOrder=5;scene.add(m);}
+  fragmentShader:`varying vec3 d;${COMMUN}${CIEL}void main(){vec3 k=normalize(d);float s=dot(k,uSoleil);vec3 c=ciel(k);c+=cSol*(smoothstep(.99965,.99992,s)*60.+pow(max(s,0.),900.)*3.+pow(max(s,0.),60.)*.22)*step(-.02,k.y);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n}`}));m.frustumCulled=false;m.renderOrder=5;scene.add(m);}
 // chaînes de montagnes à l'horizon
 function creerLointain(scene){const N=carte.dz?620:300,M=carte.dz?15:9,pasR=carte.dz?640:1150,p=[],ix=[];for(let j=0;j<M;j++)for(let i=0;i<=N;i++){const a=i/N*6.28318,r=7600+j*pasR,x=Math.cos(a)*r*.95,z=(carte.dz?5000:3200)+Math.sin(a)*r;
     let h=0,am=1,f=1/2600;for(let o=0;o<(carte.dz?7:5);o++){h+=(1-Math.abs(bruit(Math.cos(a)*r*f+7*o,o*3.1,Math.sin(a)*r*f)))**2*am;am*=.5;f*=2.1;}p.push(x,j===0?-200:500+carte.alt*1.2+h*1050*(1-.035*j),z);if(j<M-1&&i<N){const q=j*(N+1)+i;ix.push(q,q+1,q+N+1,q+1,q+N+2,q+N+1);}}
@@ -211,22 +212,28 @@ const grille=new Map();const CL=(x,z)=>(Math.floor(x/16)+2000)*5000+Math.floor(z
 export function arbreTouche(x,y,z,r){const a=Math.floor(x/16),b=Math.floor(z/16);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const l=grille.get((a+i+2000)*5000+b+j+500);if(l)for(const t of l){const h=(y-t[1])/t[3];if(h>1||h<0)continue;const rr=r+t[3]*.16*(1-h);if((x-t[0])**2+(z-t[2])**2<rr*rr)return true;}}return false;}
 function creerSapins(scene,b,t){t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.premultiplyAlpha=true;t.needsUpdate=true;const n=D.arbres,all=new Float32Array(n*4);
   for(let i=0;i<n;i++){const a=[D.X0+b[i*4]/65535*(D.X1-D.X0),b[i*4+1]/65535*D.YMAX,D.Z0+b[i*4+2]/65535*(D.Z1-D.Z0),b[i*4+3]/1000];all.set(a,i*4);const k=CL(a[0],a[2]);if(!grille.has(k))grille.set(k,[]);grille.get(k).push(a);}
-  const m=new THREE.ShaderMaterial({uniforms:{...U,uS:{value:t}},alphaToCoverage:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.ZeroFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor,vertexShader:`attribute vec4 inst;varying vec2 vU;varying vec3 vP,vL;varying float vF,vR,vN;flat varying vec3 vX,vY;uniform vec3 uSoleil;uniform float uZB;uniform sampler2D uRelief;uniform vec2 uOri,uTaille;
+  const m=new THREE.ShaderMaterial({uniforms:{...U,uS:{value:t}},alphaToCoverage:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.ZeroFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor,vertexShader:`attribute vec4 inst;varying float vH;varying vec2 vU;varying vec3 vP,vL;varying float vF,vR,vN;flat varying vec3 vX,vY;uniform vec3 uSoleil;uniform float uZB;uniform sampler2D uRelief;uniform vec2 uOri,uTaille;
     void main(){vec3 c=inst.xyz+vec3(0.,inst.w*.5,0.);vec3 k=normalize(cameraPosition-c);vec3 r=cross(vec3(0.,1.,0.),k);float l=length(r);vec3 cr=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);r=normalize(mix(cr,r/max(l,1e-3),smoothstep(.02,.12,l)));vec3 u=normalize(cross(k,r));
     float h=fract(sin(dot(inst.xz,vec2(12.9,78.2)))*43758.5);vec2 q=position.xy;vec3 w=c+(r*q.x*(h>.5?1.:-1.)+u*q.y)*inst.w*.515+k*inst.w*.08;
     vU=q*.5+.5;vR=h;vX=r*(h>.5?1.:-1.);vY=u;vN=uZB*(1.-smoothstep(-620.,-200.,inst.x))*smoothstep(-3700.,-3000.,inst.x)*smoothstep(820.,1150.,inst.z)*(1.-smoothstep(3500.,4300.,inst.z));vF=clamp(degrees(asin(clamp(k.y,-1.,1.)))/30.,0.,2.95);vP=w;
     vec4 R=textureLod(uRelief,(inst.xz-uOri)/uTaille,1.);vL=vec3(R.w,mix(R.z,1.,.2)*(.66+.34*q.y),0.);
-    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader:`uniform sampler2D uS;varying vec2 vU;varying vec3 vP,vL;varying float vF,vR,vN;flat varying vec3 vX,vY;uniform vec3 uArb;${COMMUN}
-    vec4 s(float f){return texture2D(uS,vec2((f+clamp(vU.x,.004,.996))*.25,(floor(fract(vR*7.)*2.)+1.-clamp(vU.y,.006,.994))*.5));}
-    void main(){float i=floor(vF),q=smoothstep(.3,.7,vF-i);vec4 c=mix(s(i),s(i+1.),q);float a=c.a;a=(a-.38)/max(fwidth(a),.02)+.5;if(a<.15)discard;
+    vH=inst.w;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader:`uniform sampler2D uS;varying float vH;varying vec2 vU;varying vec3 vP,vL;varying float vF,vR,vN;flat varying vec3 vX,vY;uniform vec3 uArb;${COMMUN}${pont.glsl('uSoleil')}
+    vec4 s(float f){return texture2D(uS,vec2((f+clamp(vU.x,.004,.996))*.25,(floor(fract(vR*7.)*2.)+1.-clamp(vU.y,.006,.994))*.5),${Q.msaa?"-1.1":"-.5"});}
+    void main(){float i=floor(vF),q=smoothstep(.3,.7,vF-i);vec4 c=mix(s(i),s(i+1.),q);float a=c.a;a=(a-.38)/max(fwidth(a),.02)+.5;if(a<${Q.msaa?'.15':'.5'})discard;
     vec3 e=c.rgb/max(c.a,.12);vec2 q2=(e.xy-.502)*2.;vec3 vZ=cross(vX,vY)*(vR>.5?1.:-1.),n=normalize(vX*q2.x+vY*q2.y+vZ*sqrt(max(.04,1.-dot(q2,q2))));float lu=e.z;
     vec3 b=mix(vec3(.040,.066,.030),vec3(.084,.092,.034),vR*vR)*(.25+1.75*lu);
     b*=mix(vec3(1.),uArb*(.75+.5*fract(vR*13.)),step(.24,vR));float al=smoothstep(1420.,1700.,vP.y-uAlt)*.35,ne=smoothstep(.62-.55*max(vN,al),.95-.40*max(vN,al),n.y*.62+lu*.62)*max(vN*.95,al);b=mix(b,vec3(.62,.66,.73),ne);
     vec3 vd=normalize(cameraPosition-vP);float so=dot(n,uSoleil),cj=pow(max(dot(-vd,uSoleil),0.),3.);
-    vec3 l=cSol*vL.x*(max(so*.82+.18,0.)*smoothstep(.02,.45,lu)+cj*.35*lu)+cieL(n.y)*vL.y*(.35+1.0*lu)*1.7+vec3(.30,.28,.18)*vL.y*.35;gl_FragColor=vec4(brume(b*l*.68,vP),clamp(a,0.,1.));${FIN}}`});
+    float vis=vL.x;
+#ifdef OMBRE
+    vis=ombreL(vP+uSoleil*vH*.30,vec3(0.,1.,0.),gl_FragCoord.xy,vis);
+#endif
+    vec3 l=cSol*vis*(max(so*.82+.18,0.)*smoothstep(.02,.45,lu)+cj*.35*lu)+cieL(n.y)*vL.y*(.35+1.0*lu)*1.7+vec3(.30,.28,.18)*vL.y*.35;gl_FragColor=vec4(brume(b*l*.68,vP),clamp(a,0.,1.));${FIN}}`});
+  // son ombre : la même image, tournée vers le soleil
+  const mo=pont.om&&pont.matiereOmbre({uniforms:{...U,uS:{value:t}},vertexShader:`attribute vec4 inst;varying vec2 vU;varying float vR;uniform vec3 uSoleil;void main(){vec3 c=inst.xyz+vec3(0.,inst.w*.5,0.),r=normalize(cross(vec3(0.,1.,0.),uSoleil)),u=normalize(cross(uSoleil,r));vR=fract(sin(dot(inst.xz,vec2(12.9,78.2)))*43758.5);vU=position.xy*.5+.5;gl_Position=projectionMatrix*viewMatrix*vec4(c+(r*position.x*(vR>.5?1.:-1.)+u*position.y)*inst.w*.515,1.);}`,fragmentShader:'varying vec2 vU;varying float vR;uniform sampler2D uS;void main(){if(texture2D(uS,vec2((1.+clamp(vU.x,.004,.996))*.25,(floor(fract(vR*7.)*2.)+1.-clamp(vU.y,.006,.994))*.5)).a<.42)discard;gl_FragColor=vec4(0.);}'});
   const q=new THREE.PlaneGeometry(2,2),P=520;for(let o=0;o<n;o+=P){const c=Math.min(P,n-o),g=new THREE.InstancedBufferGeometry();g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('inst',new THREE.InstancedBufferAttribute(all.subarray(o*4,(o+c)*4),4));g.instanceCount=c;
-    const bx=new THREE.Box3(),v=new V3();for(let i=o;i<o+c;i++)bx.expandByPoint(v.fromArray(all,i*4));g.boundingSphere=bx.getBoundingSphere(new THREE.Sphere());g.boundingSphere.radius+=30;const me=new THREE.Mesh(g,m);scene.add(me);blocs.push({m:me,s:g.boundingSphere,o:2});}}
+    const bx=new THREE.Box3(),v=new V3();for(let i=o;i<o+c;i++)bx.expandByPoint(v.fromArray(all,i*4));g.boundingSphere=bx.getBoundingSphere(new THREE.Sphere());g.boundingSphere.radius+=30;const me=new THREE.Mesh(g,m);scene.add(me);pont.porte(me,mo);blocs.push({m:me,s:g.boundingSphere,o:2});}}
 // ---------- eau ----------
 function creerEau(scene){
   const ruban=(pts,larg,cascade)=>{const p=[],u=[],s=[],ix=[];let L=0;const C=4;for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],q=pts[i];let dx=b[0]-a[0],dz=b[2]-a[2];const dh=Math.hypot(dx,dz)||1,pe=Math.abs(b[1]-a[1])/dh;dx/=dh;dz/=dh;if(i)L+=Math.hypot(q[0]-pts[i-1][0],q[1]-pts[i-1][1],q[2]-pts[i-1][2]);const w=larg(q,i/pts.length)*1.35;
@@ -258,27 +265,27 @@ function creerRochers(scene){const mr=(v)=>matRoche(true,v);
   // le plongeoir de pierre au-dessus du vide
   const top=hauteur(0,-7)+.25;const g=objetRoche(new THREE.BoxGeometry(4.6,3.4,17,26,18,80),v=>{const t=(v.z+8.5)/17;const e=mix(1,.52,sm(.25,1,t));v.x*=e*(1+.0*t);v.y=v.y>0?v.y:v.y*mix(1.5,.42,sm(.1,1,t));
       const b=fb3(v.x*.55+3,v.y*.6,v.z*.45),c=fb3(v.x*1.7,v.y*1.7,v.z*1.5);const h=mix(1,.12,sm(-.2,1.7,v.y)),k=mix(1,.45,sm(.6,1.7,v.y));v.x+=(b*1.1+c*.4)*k;v.y+=(b*1.3+c*.4)*h;v.z+=(b*.8+c*.3)*k*mix(.5,1,sm(.8,1,t));});
-  const l=new THREE.Mesh(g,mr(1));l.position.set(0,top-1.7,0);l.receiveShadow=true;scene.add(l);
+  const l=new THREE.Mesh(g,mr(1));l.position.set(0,top-1.7,0);l.receiveShadow=true;scene.add(l);pont.porte(l);
   // cherche le bord réel du rocher : les orteils dépassent au-dessus du vide
   {l.updateMatrixWorld(true);const rc=new THREE.Raycaster(),bas=new V3(0,-1,0),o=new V3();const sol=(z,cx)=>{let m=1e9;for(const x of[cx-.14,cx+.14]){rc.set(o.set(x,top+3,z),bas);const h=rc.intersectObject(l,false)[0];m=Math.min(m,h?h.point.y:-1e9);}return m;};
     for(const P of[DEPART,...DEPARTS]){let z=5,y=sol(5,P.x);for(let k=5;k<11;k+=.06){const h=sol(k,P.x);if(h<y-.16||h<top-.8)break;z=k;y=h;}P.z=z-.10;P.y=sol(z-.10,P.x)+.02;}}
   for(const[x,z,s]of[[-3.4,-4,1.1],[3.6,-6,1.5],[-5.5,-9,2.2],[2.9,-1.5,.6],[7,-3,1.8],[-8,-2,1.4]]){const b=new THREE.Mesh(objetRoche(new THREE.IcosahedronGeometry(1,4),v=>{const k=1+fb3(v.x*1.3+x,v.y*1.3,v.z*1.3+z)*.6;v.multiplyScalar(k*s);v.y*=.75;}),mr(1));b.position.set(x,hauteur(x,z)+s*.15,z);b.receiveShadow=true;scene.add(b);}
   // aiguilles dans le canyon : [z, décalage, hauteur, rayon]
   for(const[z,d,h,r,na='axe']of carte.aiguilles){const ax=v=>axeN(na,v),x=ax(z)+d,y=hauteur(x,z)-12;const f=new THREE.CylinderGeometry(.16,1,1,26,44,false);
-    objetRoche(f,v=>{const t=v.y+.5;const a=1+.35*fb3(v.x*2+z,t*7,v.z*2)+.18*bruit(v.x*3,t*22,v.z*3+z);const e=(1-.35*t*t)*a*(.75+.5*(1-t));v.x*=r*e;v.z*=r*e;v.y=t*(h+12)+fb3(v.x*.2,z,v.z*.2)*3*t;});const m=new THREE.Mesh(f,mr(.75));m.position.set(x,y,z);m.receiveShadow=true;f.computeBoundingSphere();scene.add(m);obstacles.aiguilles.push({x,z,y0:y,h:h+12,r});}
+    objetRoche(f,v=>{const t=v.y+.5;const a=1+.35*fb3(v.x*2+z,t*7,v.z*2)+.18*bruit(v.x*3,t*22,v.z*3+z);const e=(1-.35*t*t)*a*(.75+.5*(1-t));v.x*=r*e;v.z*=r*e;v.y=t*(h+12)+fb3(v.x*.2,z,v.z*.2)*3*t;});const m=new THREE.Mesh(f,mr(.75));m.position.set(x,y,z);m.receiveShadow=true;f.computeBoundingSphere();scene.add(m);pont.porte(m);obstacles.aiguilles.push({x,z,y0:y,h:h+12,r});}
   // arche naturelle
   obstacles.archeZ=carte.arche||1e9;if(!carte.arche)return;const z=obstacles.archeZ,c=axe(z),f=hauteur(c,z);// les pieds de l'arche s'enfoncent dans les deux parois
   const pied=s=>{let d=40;while(d<220&&hauteur(c+s*d,z+s*d*.12)<f+74)d+=3;return d+16;};const g0=pied(-1),d0=pied(1);const cv=new THREE.CatmullRomCurve3([[-g0,52],[-g0*.72,94],[-g0*.38,132],[0,146],[d0*.38,131],[d0*.72,93],[d0,50]].map(q=>new V3(c+q[0],f+q[1],z+q[0]*.12)));obstacles.archeX=c;obstacles.archeY=f+130;
   const ag=new THREE.TubeGeometry(cv,110,1,22,false),pp=ag.attributes.position,q=new V3(),o=new V3();const S=23;for(let i=0;i<pp.count;i++){const s=Math.floor(i/S)/110;cv.getPointAt(s,o);q.fromBufferAttribute(pp,i).sub(o);const k=(13+9*Math.pow(Math.abs(s-.5)*2,2))*(1+.42*fb3(q.x*.9+s*9,q.y*.9,q.z*.9)+.2*fb3(q.x*2+s*40,q.y*2,q.z*2+s*30));q.x*=k;q.z*=k*1.15;q.y*=k*.85;q.add(o);pp.setXYZ(i,q.x,q.y,q.z);}
-  objetRoche(ag,()=>{});const am=new THREE.Mesh(ag,mr(.85));am.receiveShadow=true;scene.add(am);for(let i=0;i<=40;i++){const s=i/40;cv.getPointAt(s,o);obstacles.arche.push([o.x,o.y,o.z,12+9*Math.pow(Math.abs(s-.5)*2,2)]);}}
+  objetRoche(ag,()=>{});const am=new THREE.Mesh(ag,mr(.85));am.receiveShadow=true;scene.add(am);pont.porte(am);for(let i=0;i<=40;i++){const s=i/40;cv.getPointAt(s,o);obstacles.arche.push([o.x,o.y,o.z,12+9*Math.pow(Math.abs(s-.5)*2,2)]);}}
 // éboulis : blocs au pied des parois et le long des torrents, serrés par paquets
-const soleilVu=(x,z,y)=>{const S=U.uSoleil.value,h=Math.hypot(S.x,S.z);for(let t=5;t<700;t*=1.35)if(hauteur(x+S.x/h*t,z+S.z/h*t)>y+2+t*S.y/h)return 0;return 1;};
+export const soleilVu=(x,z,y)=>{const S=U.uSoleil.value,h=Math.hypot(S.x,S.z);for(let t=5;t<700;t*=1.35)if(hauteur(x+S.x/h*t,z+S.z/h*t)>y+2+t*S.y/h)return 0;return 1;};
 function creerBlocs(scene){let g=4321;const r=()=>(g=(g*16807)%2147483647)/2147483647;const F=[0,1,2].map(k=>{const q=objetRoche(new THREE.IcosahedronGeometry(1,k<2?1:3),v=>{const o=k*9.7;let m=1+fb3(v.x*1.1+o,v.y*1.1,v.z*1.1)*.75;v.multiplyScalar(m);for(let i=0;i<5;i++){const a=i*2.4+k,c=Math.cos(a),s=Math.sin(a),y=Math.sin(i*1.9+k)*.6,l=Math.hypot(1,y),d=(v.x*c+v.z*s+v.y*y)/l;if(d>.62){v.x-=c/l*(d-.62);v.z-=s/l*(d-.62);v.y-=y/l*(d-.62);}}});return q;});
   const L=[[],[],[]],met=(x,z,t)=>{const y=hauteur(x,z);if(D.cibles.some((c,i)=>Math.hypot(x-c.x,z-c.z)<(i?120:150)))return;const k=t>1.9?2:r()*2|0;L[k].push([x,y+t*.10,z,t,r(),dansVoute(x,y+1,z)?-1:soleilVu(x,z,y+t)]);};
   for(const[na,z0,z1,n]of carte.blocs)for(let i=0;i<n;i++){const z=z0+r()*(z1-z0),c=axeN(na,z),sd=r()<.5?-1:1,f=hauteur(c,z);let d=8;while(d<190&&hauteur(c+sd*d,z)-f<14)d+=4;const n2=2+r()*5|0;for(let k=0;k<n2;k++){const e=d-r()*r()*34,t=.5+3.4*r()*r()*r()+(k===0?.9:0);met(c+sd*Math.max(6,e),z+(r()-.5)*22,t);}}
   for(const T of D.torrents)for(let i=0;i<T.length;i++)for(let k=0;k<2;k++){const q=T[i],z=q[2]+(r()-.5)*12,w=mix(6,13,sm(2700+carte.dz,3400+carte.dz,z));met(q[0]+(r()<.5?-1:1)*(w*(.75+r()*.9)),z,.35+1.3*r()*r());}
-  const m=matRoche(true,1,true);L.forEach((l,k)=>{l.sort((a,b)=>a[2]-b[2]);for(let o=0;o<l.length;o+=170){const p=l.slice(o,o+170),q=new THREE.InstancedBufferGeometry();q.index=F[k].index;for(const n of['position','normal','ao'])q.setAttribute(n,F[k].attributes[n]);q.setAttribute('inst',new THREE.InstancedBufferAttribute(new Float32Array(p.flatMap(b=>b.slice(0,4))),4));q.setAttribute('inst2',new THREE.InstancedBufferAttribute(new Float32Array(p.flatMap(b=>b.slice(4,6))),2));q.instanceCount=p.length;
-    const bx=new THREE.Box3(),v=new V3();for(const b of p)bx.expandByPoint(v.set(b[0],b[1],b[2]));q.boundingSphere=bx.getBoundingSphere(new THREE.Sphere());q.boundingSphere.radius+=5;const me=new THREE.Mesh(q,m);me.matrixAutoUpdate=false;scene.add(me);blocs.push({m:me,s:q.boundingSphere,o:.05,loin:k<2?650:1300});}});}
+  const m=matRoche(true,1,true),mo=pont.om&&pont.matiereOmbre({vertexShader:'attribute vec4 inst;attribute vec2 inst2;void main(){float ra=inst2.x*6.2832,cr=cos(ra),sr=sin(ra);mat3 ro=mat3(cr,0.,-sr,0.,1.,0.,sr,0.,cr);gl_Position=projectionMatrix*viewMatrix*vec4(inst.xyz+ro*(position*vec3(1.,.62+.5*fract(inst2.x*7.),1.))*inst.w,1.);}'});L.forEach((l,k)=>{l.sort((a,b)=>a[2]-b[2]);for(let o=0;o<l.length;o+=170){const p=l.slice(o,o+170),q=new THREE.InstancedBufferGeometry();q.index=F[k].index;for(const n of['position','normal','ao'])q.setAttribute(n,F[k].attributes[n]);q.setAttribute('inst',new THREE.InstancedBufferAttribute(new Float32Array(p.flatMap(b=>b.slice(0,4))),4));q.setAttribute('inst2',new THREE.InstancedBufferAttribute(new Float32Array(p.flatMap(b=>b.slice(4,6))),2));q.instanceCount=p.length;
+    const bx=new THREE.Box3(),v=new V3();for(const b of p)bx.expandByPoint(v.set(b[0],b[1],b[2]));q.boundingSphere=bx.getBoundingSphere(new THREE.Sphere());q.boundingSphere.radius+=5;const me=new THREE.Mesh(q,m);me.matrixAutoUpdate=false;scene.add(me);if(k===2)pont.porte(me,mo);blocs.push({m:me,s:q.boundingSphere,o:.05,loin:k<2?650:1300});}});}
 // distance au rocher le plus proche (aiguilles, arche)
 export function distRochers(p){let d=1e9;for(const a of obstacles.aiguilles){const t=cl((p.y-a.y0)/a.h),r=a.r*(1-.35*t*t)*(.75+.5*(1-t))*mix(1,.16,t),h=Math.hypot(p.x-a.x,p.z-a.z)-r,v=p.y-a.y0-a.h;d=Math.min(d,v>0?Math.hypot(Math.max(h,0),v):h);}
   if(Math.abs(p.z-obstacles.archeZ)<80)for(const a of obstacles.arche)d=Math.min(d,Math.hypot(p.x-a[0],p.y-a[1],p.z-a[2])-a[3]);
@@ -325,7 +332,7 @@ function creerVoutes(scene,eau){if(!D.voutes)return;const N=18;
     const dessous=[],dessus=[],ao=[];const pt=(S,z,l)=>{const a=section(v,z-8),b=section(v,z+8),dx=(b[0]-a[0])/((b[1]-a[1])||1),k=Math.hypot(1,dx);return[S[0]+l/k,z-l*dx/k];};
     s.forEach((S,i)=>{const z=S[1],pr=Math.min(z-v.za,v.zb-z);for(let j=0;j<=N;j++){const q=j/N*2-1,l=q*(S[4]+7),[x,zz]=pt(S,z,l),b0=plafond(S,d.H,Math.abs(l));let y=b0+fb3(x*.07,i*.30,j*.45)*6+bruit(x*.35,zz*.35,i)*1.3;const st=bruit(x*.21+9,3,zz*.21);y-=Math.max(0,st-.35)*13*sm(10,40,pr)*(1-q*q);y=Math.max(y,b0-1.4-(1-Math.abs(q))*.2);dessous.push([x,y,zz]);ao.push(.55*Math.exp(-pr/24));
       const Lm=largeur(S,q),L=q*Lm,[X,Z]=pt(S,z,L),h=dessusV(S,L);dessus.push([X,Math.max(h+.6+bruit(X*.07,Z*.07,4)*1.5,b0+9+fb3(X*.12,Z*.12,2)*4),Z]);}});
-    const faire=(P,ix,vis,A)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P.flat(),3));g.setIndex(ix);g.computeVertexNormals();g.setAttribute('ao',new THREE.Float32BufferAttribute(A||P.map(()=>.8),1));const m=new THREE.Mesh(g,matRoche(true,vis));m.receiveShadow=true;scene.add(m);return m;};
+    const faire=(P,ix,vis,A)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P.flat(),3));g.setIndex(ix);g.computeVertexNormals();g.setAttribute('ao',new THREE.Float32BufferAttribute(A||P.map(()=>.8),1));const m=new THREE.Mesh(g,matRoche(true,vis));m.receiveShadow=true;scene.add(m);pont.porte(m);return m;};
     const g1=[],g2=[],K=N+1;for(let i=0;i<s.length-1;i++)for(let j=0;j<N;j++){const a=i*K+j,b=a+K;g1.push(a,a+1,b,a+1,b+1,b);g2.push(a,b,a+1,a+1,b,b+1);}
     faire(dessous,g1,0,ao);faire(dessus,g2,.9);
     // flancs : du bord de la voûte jusqu'au sol, visibles seulement du côté libre
@@ -336,7 +343,7 @@ function creerVoutes(scene,eau){if(!D.voutes)return;const N=18;
       for(let e=0;e<M;e++)for(let j=0;j<N;j++){const a=e*K+j,b=a+K;if(sg<0)ix.push(a,b,a+1,a+1,b,b+1);else ix.push(a,a+1,b,a+1,b+1,b);}faire(P,ix,sg<0?.25:1);}
     // cristaux lumineux au pied des parois
     if(d.id!=='C'){const cs=[];let g=77;const r=()=>(g=(g*16807)%2147483647)/2147483647;for(let z=Math.ceil((v.za+18)/16)*16,k=0;z<v.zb-12;z+=16,k++){const S=section(v,z),sd=k%2?1:-1;let l=S[4]*.5;for(;l<S[4]+9;l+=.5){const[x,zz]=pt(S,z,sd*l);if(hauteur(x,zz)>S[2]+7+r()*4)break;}for(let i=0;i<4;i++){const[x,zz]=pt(S,z+(r()-.5)*6,sd*(l-.3));cs.push([x,hauteur(x,zz)-.4,zz,1.4+r()*3.6,-sd*(.5+r()*.5),r()*6]);}}
-      const im=new THREE.InstancedMesh(new THREE.ConeGeometry(.28,1,5).translate(0,.5,0),new THREE.MeshBasicMaterial({color:d.id==='G'?new THREE.Color(.03,.40,.60):new THREE.Color(1.1,.20,.03)}),cs.length),o=new THREE.Object3D();cs.forEach((c,i)=>{o.position.set(c[0],c[1],c[2]);o.rotation.set((r()-.5)*.6,c[5],-c[4]);o.scale.set(c[3]*.8,c[3]*1.5,c[3]*.8);o.updateMatrix();im.setMatrixAt(i,o.matrix);});im.computeBoundingSphere();scene.add(im);}
+      const im=new THREE.InstancedMesh(new THREE.ConeGeometry(.28,1,5).translate(0,.5,0),new THREE.MeshBasicMaterial({color:d.id==='G'?new THREE.Color(.10,1.7,2.6):new THREE.Color(5.2,.85,.10)}),cs.length),o=new THREE.Object3D();cs.forEach((c,i)=>{o.position.set(c[0],c[1],c[2]);o.rotation.set((r()-.5)*.6,c[5],-c[4]);o.scale.set(c[3]*.8,c[3]*1.5,c[3]*.8);o.updateMatrix();im.setMatrixAt(i,o.matrix);});im.computeBoundingSphere();scene.add(im);}
     // rideau d'eau devant l'entrée de la grotte
     if(d.id==='G'){const S=s[0],z0=v.za-7,P=[],u=[],pe=[],ix=[],n=14,m=10,bas=S[2]-1;for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){const t=j/m*2-1,l=t*(S[4]+5),[x,z]=pt(S,z0,l),h=dessus.slice(0,K).reduce((m,q)=>Math.abs(q[0]-x)<Math.abs(m[0]-x)?q:m)[1]-1,ht=Math.min(h,S[3]+34+7*Math.sin(j*2.1)),y=mix(ht,bas,i/n);P.push(x,y,z+4-Math.sin(i/n*1.5)*5);u.push(t,(ht-y));pe.push(1);if(i&&j){const a=(i-1)*(m+1)+j-1;ix.push(a,a+1,a+m+1,a+1,a+m+2,a+m+1);}}
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setAttribute('pente',new THREE.Float32BufferAttribute(pe,1));g.setIndex(ix);const er=eau.clone();er.uniforms=eau.uniforms;er.defines={RIDEAU:1};const r=new THREE.Mesh(g,er);r.renderOrder=3;scene.add(r);v.rideau=z0;}}}

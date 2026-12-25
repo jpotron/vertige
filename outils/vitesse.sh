@@ -1,0 +1,2 @@
+# sh outils/vitesse.sh <page> <qualité> [LxH] : temps de la puce par image (ms) sur quatre vues. R=ombre:0 devant : essayer un réglage
+cd "$(dirname "$0")/.."; MAX=70 node "../Moteur commun/outils/banc.mjs" "http://localhost:8775/$1?test&fige&qualite=$2&regl=$R" ${3:-1280x592} "const v=(await import('/outils/vitesse.js')).default;return '$1 $2 $R '+JSON.stringify(await v(['canyon','foret','vallee','saut']))" 2>&1 | grep -v "favicon\|vibrate" | tr -d '\\'

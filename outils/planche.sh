@@ -1,0 +1,5 @@
+# sh outils/planche.sh <page> <qualité> <nom> <montagne 1|2> <vues séparées par ,> [colonnes] [LxH]   ->  outils/captures/<nom>.jpg     (jeu ouvert sur le port 8775)
+# montagne 1 : bord saut canyon roche arche faille neige foret vallee voile   ; 2 : d_saut d_haut d_fissure d_grotte0 d_grotte d_chas d_crocs d_pont d_gueule d_vallee
+# REG="r.oeil=[…]" devant : essayer un réglage de l'image (r) sans toucher aux fichiers
+cd "$(dirname "$0")/.."; V1=saut,canyon,roche,arche,faille,neige,foret,vallee; V2=d_saut,d_haut,d_fissure,d_grotte0,d_grotte,d_crocs,d_pont,d_gueule; c=${4:-1}; [ "$c" = 2 ] && D=$V2 || D=$V1; T=${7:-1600x740}
+E=${E:-0}; MAX=90 node "../Moteur commun/outils/banc.mjs" "http://localhost:8775/$1?test&fige&qualite=$2&regl=$RG" $T "Math.random=(()=>{let a=5;return()=>(a=(a*16807)%2147483647)/2147483647;})();const p=(await import('/outils/planche.js')).default;await import('/outils/charge.js');window.REGL=r=>{$REG};return p($c,'${5:-$D}'.split(','),${6:-4})" photo:outils/captures/$3.jpg 2>&1 | grep -v "favicon\|vibrate"
