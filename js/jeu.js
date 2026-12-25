@@ -1,7 +1,7 @@
 // Vertige — boucle de jeu, caméra, commandes, effets de vitesse, interface.
 import * as THREE from 'three';
 import {creerMonde,trier,soleilVu,U,DEPART,DEPARTS,terrain,hauteur,obstacles,manches,voutes,dansVoute,distRochers,axe,axeB,axeF,axeN,cl,mix,sm} from './monde.js';import {CARTES} from './cartes.js';import {creerPanache,creerOiseaux,creerFumee} from './effets.js';
-import {creerPerso,BLEU} from './perso.js';import {Salon} from './salon.js';import {Duo} from './duo.js';import {vol} from './vol.js';import {sons} from './sons.js';import {pont,Q,r as rendre,ambiance,choisir,tropLourd,CHOIX,NOMS as NIVEAUX} from './image.js';import {Cadence} from '../moteur/cadence.js';
+import {creerPerso,BLEU} from './perso.js';import {Salon} from './salon.js';import {Duo} from './duo.js';import {vol} from './vol.js';import {sons} from './sons.js';import {pont,Q,r as rendre,ambiance,choisir,tropLourd,CHOIX,NOMS as NIVEAUX} from './image.js';import {Cadence} from '../moteur/cadence.js';import {majour} from '../moteur/majour.js';
 const $=i=>document.getElementById(i),V3=THREE.Vector3,Y=new V3(0,1,0);
 const TEST=new URLSearchParams(location.search).has('test');
 const MOBILE=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -210,3 +210,4 @@ const majInv=()=>$('inv').textContent=inverse?'Tirer = plonger':'Tirer = planer'
   if(!new URLSearchParams(location.search).has('fige'))requestAnimationFrame(boucle);salon.adresse();}
  catch(e){console.error(e);$('charge').querySelector('p').textContent='Le chargement a échoué. Vérifie la connexion puis recharge la page. ('+e.message+')';}})();
 if('serviceWorker'in navigator&&location.protocol==='https:'&&self===top)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!TEST&&self===top)majour({ou:$('menu').lastElementChild,libre:()=>phase==='menu'&&!duo&&!$('salon').classList.contains('on')&&$('menu').classList.contains('on')});
