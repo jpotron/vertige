@@ -2,7 +2,7 @@
 // Le code (page, js/, moteur/) : réseau d'abord, copie gardée pour jouer sans Internet. Images, modèles et bibliothèques : copie locale d'abord.
 // À chaque publication : changer VERSION ici ET data-version, data-date dans index.html (la même valeur).
 // LOURD ne change que si un fichier déjà existant de GROS change : sinon les joueurs ne retéléchargent que le code. Ne touche qu'à ses propres caches (d'autres jeux partagent le même site).
-const VERSION='vertige-v6',LOURD='vertige-v5';
+const VERSION='vertige-v7',LOURD='vertige-v5';
 const JEU=["./","index.html","manifest.webmanifest","js/jeu.js","js/monde.js","js/cartes.js","js/effets.js","js/qr.js","js/liaison.js","js/salon.js","js/duo.js","js/perso.js","js/image.js","js/vol.js","js/sons.js","js/cri.js","moteur/cadence.js","moteur/ecran.js","moteur/gpu.js","moteur/majour.js","moteur/maths.js","moteur/nuanceurs.js","moteur/ombres.js","moteur/puce.js","moteur/trois.js"];
 const GROS=["icones/icone-192.png","icones/icone-512.png","lib/three.module.js","lib/GLTFLoader.js","lib/BufferGeometryUtils.js","assets/terrain2.json","assets/terrain2.bin","assets/relief2.jpg","assets/masques2.jpg","assets/falaise.jpg","assets/roche.jpg","assets/roche-n.jpg","assets/herbe.jpg","assets/neige-n.jpg","assets/ciel.jpg","assets/sapin2.png","assets/corps-n.jpg","assets/perso.gltf","assets/perso.bin"];
 const lourd=u=>/\/(assets|lib|icones)\//.test(new URL(u,location).pathname);
