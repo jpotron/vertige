@@ -25,5 +25,6 @@ Jeu 3D pour téléphone (et PC) : sauter à 2 000 ou 4 000 m, voler en combinais
 - Contrôles rapides (moins d’une minute, serveur lancé) : `sh outils/planche.sh index.html ultra essai 1` (huit vues de la montagne 1 ou 2, toujours les mêmes, dans `outils/captures/`), `sh outils/vitesse.sh index.html leger` (temps de la puce graphique), `sh outils/cadence.sh index.html` (images par seconde en vrai).
 - Essai à deux sur un seul PC : `http://localhost:8775/outils/duo.html`, puis dans la console `await D.relie(); await D.part(); D.avance(20)` (faux Wi-Fi réglable) ou `await D.branche()` (vraie liaison, QR codes filmés par de fausses caméras) ; `await D.mesure(1)` dit pendant quelle part du vol chacun voit l’autre. Changer `VERSION` dans `js/liaison.js` si le contenu des messages change.
 - Application Android : voir `app-android/LISEZMOI.md`.
+- Logo : photo prise dans le jeu (`outils/logo.js`), puis `outils/logo.py`, qui fabrique toutes les tailles.
 
 Ressources : textures et ciel Poly Haven (CC0), corps et animations Quaternius (CC0), three.js (MIT).
